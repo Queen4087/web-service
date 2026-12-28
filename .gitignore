@@ -15,6 +15,7 @@ backend/config/local.php
 tmp/
 cache/
 logs/
+!backend/storage/logs/
 backend/storage/logs/*
 !backend/storage/logs/.gitkeep
 

@@ -3,7 +3,11 @@
 ## Project Purpose
 The **Group 5 Tour Management System** is a university Web Services course project where Group 5 acts as a **Tour Management service provider**. The final system will combine a web management interface with REST APIs consumable by other student groups.
 
-This project is being developed incrementally. Currently, it includes the **Milestone 1 backend foundation folder structure** and the **first static frontend Admin Dashboard prototype**.
+This project is being developed incrementally. It currently includes:
+- Complete static frontend prototype (**Milestones 1–9**: Admin/Manager/Guide dashboards, Destinations, Tour Packages, Tour Guides, Tour Schedules, Bookings, separate Tourist Portal, Demo Auth/RBAC, and Reports & Analytics using `localStorage`).
+- **Milestone 10 Phase A:** Verified GitHub checkpoint on `origin/main` (`9dcc34e`).
+- **Milestone 10 Phase B:** Plain PHP 8+ REST API foundation inside `backend/` (no frameworks).
+- **Milestone 11:** Normalized MySQL/MariaDB database schema (`group5_tour_management`, 9 InnoDB `utf8mb4` tables), idempotent seed data (`bcrypt` password hashes), and hardened PDO `Database` integration.
 
 ## Technology Stack
 
@@ -11,12 +15,12 @@ This project is being developed incrementally. Currently, it includes the **Mile
 - **Markup & Styling:** HTML5 and CSS3 (CSS custom properties, light/dark themes, responsive grid/flexbox)
 - **Interactivity:** Vanilla JavaScript (ES6+, no libraries or frameworks)
 - **Charts & Icons:** Hand-crafted inline SVG (no chart or icon frameworks)
-- **Data:** Local fictional JavaScript sample data (`assets/js/data.js`)
+- **Data:** Local fictional JavaScript sample data (`assets/js/data.js`) and browser `localStorage`
 
-### Planned Full System Stack
-- **Backend:** Plain PHP (OOP, PDO with prepared statements, `password_hash()` / `password_verify()`)
-- **Database:** MySQL
-- **API Style:** REST (JSON)
+### Backend API Foundation (Milestone 10 Phase B)
+- **Runtime:** Plain PHP **8.0+** (tested with XAMPP PHP **8.2.12**, zero Composer dependencies or frameworks)
+- **Architecture:** Single front-controller (`backend/public/index.php`), custom `Router`, `Request`, `Response`, `Validator`, `CorsMiddleware`, `Database` placeholder, centralized `/api/v1` routes
+- **Planned Next:** MySQL database via PDO prepared statements, `password_hash()` / `password_verify()`, authentication & RBAC middleware, and REST CRUD endpoints
 
 ## Project Structure
 
@@ -54,6 +58,26 @@ group5-tour-management/
 │       ├── konso.jpg
 │       ├── axum.jpg
 │       └── awash.jpg
+├── backend/                 # Milestone 10–11 Plain PHP REST API & MySQL Integration
+│   ├── .htaccess            # Protects internal folders & dotfiles
+│   ├── .env.example         # Example local env & MySQL configuration (no secrets)
+│   ├── config/app.php       # App, CORS, logging & MySQL DB config loader
+│   ├── database/
+│   │   ├── schema.sql       # Normalized InnoDB utf8mb4 schema (9 tables)
+│   │   └── seed.sql         # Idempotent Ethiopian tourism demo seed data
+│   ├── app/
+│   │   ├── Core/            # Request, Response, Router, Database (PDO), Validator
+│   │   ├── Controllers/     # HealthController
+│   │   ├── Middleware/      # CorsMiddleware
+│   │   └── Routes/api.php   # Centralized /api/v1 route registration
+│   ├── public/
+│   │   ├── .htaccess        # Front-controller Apache rewrite rules
+│   │   └── index.php        # Single public API entry point
+│   ├── storage/logs/        # Runtime log directory (.gitkeep tracked, logs ignored)
+│   ├── tests/
+│   │   ├── run_tests.php    # Automated CLI unit test suite
+│   │   └── database_tests.php # Live MySQL/MariaDB PDO & constraint tests
+│   └── README.md            # Backend & database setup documentation
 ├── tourist/                 # Milestone 7 Separate Customer-Facing Tourist Portal
 │   ├── index.html
 │   └── assets/
@@ -99,7 +123,69 @@ Double-click `index.html` or open it in any modern browser. All assets, styles, 
 - Quick Actions shortcuts and polished placeholder views for unimplemented sections
 - Clear toast notifications distinguishing prototype previews from real backend saves
 
+## Running the PHP REST API Foundation
+
+### Requirements
+- PHP **8.0+** (verified on XAMPP PHP **8.2.12**)
+- No Composer packages or frameworks required
+
+### Option 1: Via XAMPP Apache
+1. Start **Apache** in the XAMPP Control Panel.
+2. Test the health check endpoint:
+   `http://localhost/group5-tour-management/backend/public/api/v1/health`
+
+### Option 2: Via PHP Built-in Server
+From the project root:
+```powershell
+C:\xampp\php\php.exe -S 127.0.0.1:8000 -t backend/public
+```
+Then open:
+`http://127.0.0.1:8000/api/v1/health`
+
+### Available Endpoints
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/health` | Returns API health, version (`1.0.0`), and database status (`not_connected`) |
+
+Expected response (`200 OK`):
+```json
+{
+  "success": true,
+  "message": "Tour Management API is running",
+  "data": {
+    "version": "1.0.0",
+    "database": "not_connected"
+  }
+}
+```
+
+### MySQL Database Setup (XAMPP)
+1. Start **MySQL** in the XAMPP Control Panel.
+2. Create the database and import all 9 tables:
+   ```powershell
+   Get-Content backend\database\schema.sql -Raw | C:\xampp\mysql\bin\mysql.exe -u root
+   ```
+3. Import the reproducible Ethiopian demo seed data (safe to re-run via `ON DUPLICATE KEY UPDATE`):
+   ```powershell
+   Get-Content backend\database\seed.sql -Raw | C:\xampp\mysql\bin\mysql.exe -u root
+   ```
+4. Copy `backend/.env.example` to `backend/.env` (gitignored) and configure `DB_HOST`, `DB_PORT`, `DB_DATABASE=group5_tour_management`, `DB_USERNAME=root`, `DB_PASSWORD`, and `DB_CHARSET=utf8mb4`.
+5. Verify the PDO connection and constraints:
+   ```powershell
+   C:\xampp\php\php.exe backend\tests\database_tests.php
+   ```
+
+### Testing the Backend API
+```powershell
+# Syntax check all backend PHP files
+Get-ChildItem -Path backend -Recurse -Filter *.php | ForEach-Object { C:\xampp\php\php.exe -l $_.FullName }
+
+# Run automated core tests
+C:\xampp\php\php.exe backend\tests\run_tests.php
+```
+See [backend/README.md](backend/README.md) for environment configuration, schema details, and architecture.
+
 ## Current Limitations
-- No database connection, PHP backend processing, authentication, or REST API calls exist yet.
-- All metrics, bookings, destinations, and user details are fictional sample data stored in `assets/js/data.js`.
-- Secondary management modules (Destinations, Tour Packages, Tour Guides, Tour Schedules, Bookings, Participants, User Management, Settings) are intentionally rendered as planned placeholder views.
+- Backend authentication, authorization middleware, and business CRUD endpoints are not implemented yet.
+- Existing frontend modules and the Tourist Portal still operate on fictional sample data stored in browser `localStorage`.
+- Client-side demo auth/RBAC in `assets/js/auth.js` is prototype-only and does not provide real security.

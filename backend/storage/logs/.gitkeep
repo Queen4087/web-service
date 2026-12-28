@@ -1,0 +1,1 @@
+# Keeps backend/storage/logs directory in Git while ignoring generated log files.

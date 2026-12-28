@@ -1,0 +1,22 @@
+# Protect internal backend directories from direct web access
+Options -Indexes
+
+<IfModule mod_authz_core.c>
+    <FilesMatch "^\.">
+        Require all denied
+    </FilesMatch>
+</IfModule>
+
+<IfModule !mod_authz_core.c>
+    <FilesMatch "^\.">
+        Order allow,deny
+        Deny from all
+    </FilesMatch>
+</IfModule>
+
+# Block direct HTTP requests to application source, config, storage, and tests
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(app|config|storage|tests)(/|$) - [F,L]
+    RewriteRule ^(\.env(\..*)?|README\.md)$ - [F,L]
+</IfModule>
