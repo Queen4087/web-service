@@ -4,7 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Group 5 Ethiopia Journeys — Curated Ethiopian Tours</title>
-    <meta name="description" content="Explore Ethiopia’s UNESCO heritage sites, dramatic highland treks, and cultural cities with Group 5 Ethiopia Journeys. Prototype customer booking portal.">
+    <meta name="description" content="Explore Ethiopia’s UNESCO heritage sites, dramatic highland treks, and cultural cities with Group 5 Ethiopia Journeys.">
+    <meta name="g5-api-base" content="../backend/public/api/v1">
+    <meta name="g5-csrf-path" content="/tourist/auth/csrf">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -63,6 +65,7 @@
                         <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
                     </svg>
                 </button>
+                <button type="button" class="btn btn-secondary btn-sm nav-account-btn" id="headerAccountBtn">Sign In</button>
                 <button type="button" class="btn btn-primary btn-sm nav-book-btn" id="headerBookBtn">Book a Tour</button>
                 <button type="button" class="icon-btn mobile-menu-btn" id="mobileMenuBtn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="mainNav">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -253,39 +256,20 @@
             </div>
         </section>
 
-        <!-- My Bookings (Privacy-Safe Lookup) -->
+        <!-- My Bookings (Authenticated Tourist History) -->
         <section class="section" id="my-bookings" aria-labelledby="myBookingsTitle">
             <div class="container">
-                <div class="lookup-card">
-                    <div class="lookup-copy">
-                        <span class="eyebrow">Reservation Lookup</span>
+                <div class="section-head">
+                    <div>
+                        <span class="eyebrow">Private Traveler Account</span>
                         <h2 id="myBookingsTitle">My Bookings</h2>
-                        <p>
-                            Enter both your <strong>booking reference</strong> and the <strong>email address</strong> used at checkout to securely view your reservation details.
-                            Other travelers&rsquo; information is never displayed.
-                        </p>
-                        <div class="lookup-privacy-note">
-                            Prototype notice: Lookups query shared browser <code>localStorage</code> (<code>g5-bookings-v1</code>). No login password is required or stored here.
-                        </div>
+                        <p class="section-sub">View your reservations, payment summaries, and cancel eligible upcoming departures before their departure date.</p>
                     </div>
-
-                    <div class="lookup-form-wrap">
-                        <form id="bookingLookupForm" class="lookup-form" novalidate>
-                            <div class="form-group">
-                                <label for="lookupRefInput">Booking Reference</label>
-                                <input type="text" id="lookupRefInput" class="input-control" placeholder="e.g., BK-2026-1001" autocomplete="off" required>
-                            </div>
-                            <div class="form-group">
-                                <label for="lookupEmailInput">Email Address</label>
-                                <input type="email" id="lookupEmailInput" class="input-control" placeholder="e.g., you@example.com" autocomplete="email" required>
-                            </div>
-                            <button type="submit" class="btn btn-primary btn-block">Find My Reservation</button>
-                        </form>
-                        <div class="lookup-feedback" id="lookupFeedback" role="alert" hidden></div>
+                    <div class="section-tools" id="myBookingsTools" hidden>
+                        <button type="button" class="btn btn-secondary btn-sm" id="refreshMyBookingsBtn">Refresh</button>
                     </div>
                 </div>
-
-                <div id="lookupResultContainer" class="lookup-result" hidden></div>
+                <div id="myBookingsContainer"></div>
             </div>
         </section>
     </main>
@@ -333,13 +317,13 @@
                 <h4>Workspace</h4>
                 <ul class="footer-links">
                     <li><a href="../index.html">Open Admin Dashboard &rarr;</a></li>
-                    <li class="footer-muted">Shares browser <code>localStorage</code></li>
+                    <li class="footer-muted">Live PHP REST API &amp; MySQL</li>
                 </ul>
             </div>
         </div>
         <div class="container footer-bottom">
-            <span>&copy; 2026 Group 5 Tour Management System &middot; Static Frontend Prototype</span>
-            <span>All prices, reviews, and contact details are fictional demonstration data.</span>
+            <span>&copy; 2026 Group 5 Tour Management System &middot; Tourist Portal</span>
+            <span>All prices and itineraries are loaded live from the backend catalog API.</span>
         </div>
     </footer>
 
@@ -412,24 +396,9 @@
                     <span id="resSumSeats" class="seats-badge">—</span>
                 </div>
 
-                <div class="form-group">
-                    <label for="resNameInput">Full Name <span class="req">*</span></label>
-                    <input type="text" id="resNameInput" class="input-control" placeholder="e.g., Sara Bekele" required>
-                    <span class="field-err" id="err-customerName" role="alert"></span>
-                </div>
-
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="resEmailInput">Email Address <span class="req">*</span></label>
-                        <input type="email" id="resEmailInput" class="input-control" placeholder="you@example.com" required>
-                        <span class="field-err" id="err-email" role="alert"></span>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="resPhoneInput">Phone Number <span class="req">*</span></label>
-                        <input type="tel" id="resPhoneInput" class="input-control" placeholder="+251 900 123 456" required>
-                        <span class="field-err" id="err-phone" role="alert"></span>
-                    </div>
+                <div class="selected-tour-box" id="resAccountSummary">
+                    <strong id="resAccountName">—</strong>
+                    <span id="resAccountEmail">—</span>
                 </div>
 
                 <div class="form-row">
@@ -440,18 +409,21 @@
                     </div>
 
                     <div class="form-group">
-                        <span class="fake-label">Estimated Total (Demo)</span>
-                        <div class="total-display" id="resTotalDisplay">$0</div>
+                        <span class="fake-label">Estimated Total</span>
+                        <div class="total-display" id="resTotalDisplay">$0.00</div>
                     </div>
                 </div>
 
                 <div class="form-group">
                     <label for="resNotesInput">Special Requests <span class="opt">(Optional)</span></label>
-                    <textarea id="resNotesInput" class="input-control" rows="2" maxlength="300" placeholder="Dietary preferences, arrival details, or accessibility notes..."></textarea>
+                    <textarea id="resNotesInput" class="input-control" rows="2" maxlength="500" placeholder="Dietary preferences, arrival details, or accessibility notes..."></textarea>
+                    <span class="field-err" id="err-notes" role="alert"></span>
                 </div>
 
+                <div class="form-global-err" id="resGlobalError" role="alert" hidden></div>
+
                 <div class="proto-note">
-                    <strong>Reservation prototype:</strong> Submitting creates a <em>Pending / Unpaid</em> booking in shared <code>localStorage</code> and immediately reserves seats on the schedule. No payment is processed.
+                    <strong>Server-verified reservation:</strong> Your profile details are snapshotted automatically from your signed-in account. The server computes the authoritative price and creates a <em>Pending / Unpaid</em> booking.
                 </div>
 
                 <div class="modal-footer">
@@ -473,11 +445,183 @@
                 </div>
                 <div class="confirm-details" id="confDetails"></div>
                 <div class="proto-note">
-                    <strong>Important:</strong> This is a <em>reservation prototype</em>, not a confirmed payment. Status is <strong>Pending</strong> and Payment Status is <strong>Unpaid</strong>.
+                    <strong>Payment note:</strong> No online payment was charged. Status is <strong>Pending</strong> and Payment Status is <strong>Unpaid</strong>.
                 </div>
                 <div class="modal-footer confirm-actions">
-                    <button type="button" class="btn btn-secondary" id="confViewLookupBtn">Open in My Bookings</button>
+                    <button type="button" class="btn btn-secondary" id="confViewLookupBtn">View My Bookings</button>
                     <button type="button" class="btn btn-primary" data-close-modal="reservationModal">Done</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tourist Sign In / Register Modal -->
+    <div class="modal-backdrop" id="touristAuthModal" role="dialog" aria-modal="true" aria-labelledby="touristAuthTitle" hidden>
+        <div class="modal-dialog modal-md" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow">Traveler Account</span>
+                    <h2 id="touristAuthTitle">Sign In or Register</h2>
+                </div>
+                <button type="button" class="icon-btn" data-close-modal="touristAuthModal" aria-label="Close">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="auth-tabs" role="tablist">
+                    <button type="button" class="auth-tab active" data-auth-tab="login">Sign In</button>
+                    <button type="button" class="auth-tab" data-auth-tab="register">Create Account</button>
+                </div>
+
+                <form id="touristLoginForm" novalidate>
+                    <div class="form-group">
+                        <label for="tLoginEmail">Email Address <span class="req">*</span></label>
+                        <input type="email" id="tLoginEmail" class="input-control" autocomplete="username" placeholder="you@example.com" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="tLoginPassword">Password <span class="req">*</span></label>
+                        <input type="password" id="tLoginPassword" class="input-control" autocomplete="current-password" placeholder="Your password" required>
+                    </div>
+                    <div class="form-global-err" id="tLoginError" role="alert" hidden></div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-close-modal="touristAuthModal">Cancel</button>
+                        <button type="submit" class="btn btn-primary" id="tLoginSubmitBtn">Sign In</button>
+                    </div>
+                </form>
+
+                <form id="touristRegisterForm" novalidate hidden>
+                    <div class="form-group">
+                        <label for="tRegName">Full Name <span class="req">*</span></label>
+                        <input type="text" id="tRegName" class="input-control" placeholder="e.g., Hana Alemu" required>
+                        <span class="field-err" id="tRegErr-full_name"></span>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="tRegEmail">Email Address <span class="req">*</span></label>
+                            <input type="email" id="tRegEmail" class="input-control" placeholder="you@example.com" required>
+                            <span class="field-err" id="tRegErr-email"></span>
+                        </div>
+                        <div class="form-group">
+                            <label for="tRegPhone">Phone <span class="opt">(Optional)</span></label>
+                            <input type="tel" id="tRegPhone" class="input-control" placeholder="+251 911 223 344">
+                            <span class="field-err" id="tRegErr-phone"></span>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="tRegPassword">Password <span class="req">*</span></label>
+                            <input type="password" id="tRegPassword" class="input-control" autocomplete="new-password" placeholder="Min 8 chars, letter + number" required>
+                            <span class="field-err" id="tRegErr-password"></span>
+                        </div>
+                        <div class="form-group">
+                            <label for="tRegPasswordConfirm">Confirm Password <span class="req">*</span></label>
+                            <input type="password" id="tRegPasswordConfirm" class="input-control" autocomplete="new-password" placeholder="Repeat password" required>
+                            <span class="field-err" id="tRegErr-password_confirmation"></span>
+                        </div>
+                    </div>
+                    <div class="form-global-err" id="tRegError" role="alert" hidden></div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-close-modal="touristAuthModal">Cancel</button>
+                        <button type="submit" class="btn btn-primary" id="tRegSubmitBtn">Create Account</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tourist Profile & Change Password Modal -->
+    <div class="modal-backdrop" id="touristProfileModal" role="dialog" aria-modal="true" aria-labelledby="touristProfileTitle" hidden>
+        <div class="modal-dialog modal-md" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow">Traveler Settings</span>
+                    <h2 id="touristProfileTitle">My Profile</h2>
+                </div>
+                <button type="button" class="icon-btn" data-close-modal="touristProfileModal" aria-label="Close">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="auth-tabs">
+                    <button type="button" class="auth-tab active" data-profile-tab="details">Profile</button>
+                    <button type="button" class="auth-tab" data-profile-tab="password">Password</button>
+                </div>
+
+                <form id="touristProfileForm" novalidate>
+                    <div class="form-group">
+                        <label for="tProfName">Full Name <span class="req">*</span></label>
+                        <input type="text" id="tProfName" class="input-control" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="tProfEmail">Email Address <span class="req">*</span></label>
+                        <input type="email" id="tProfEmail" class="input-control" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="tProfPhone">Phone <span class="opt">(Optional)</span></label>
+                        <input type="tel" id="tProfPhone" class="input-control">
+                    </div>
+                    <div class="form-global-err" id="tProfError" role="alert" hidden></div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-danger" id="touristLogoutBtn">Sign Out</button>
+                        <button type="submit" class="btn btn-primary" id="tProfSaveBtn">Save Profile</button>
+                    </div>
+                </form>
+
+                <form id="touristPasswordForm" novalidate hidden>
+                    <div class="form-group">
+                        <label for="tCurPass">Current Password <span class="req">*</span></label>
+                        <input type="password" id="tCurPass" class="input-control" autocomplete="current-password" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="tNewPass">New Password <span class="req">*</span></label>
+                        <input type="password" id="tNewPass" class="input-control" autocomplete="new-password" placeholder="Min 8 chars, letter + number" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="tNewPassConfirm">Confirm New Password <span class="req">*</span></label>
+                        <input type="password" id="tNewPassConfirm" class="input-control" autocomplete="new-password" required>
+                    </div>
+                    <div class="proto-note">Changing your password immediately signs out all active sessions on every device.</div>
+                    <div class="form-global-err" id="tPassError" role="alert" hidden></div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-close-modal="touristProfileModal">Cancel</button>
+                        <button type="submit" class="btn btn-primary" id="tPassSaveBtn">Change Password</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tourist Booking Detail Modal -->
+    <div class="modal-backdrop" id="touristBookingDetailModal" role="dialog" aria-modal="true" hidden>
+        <div class="modal-dialog modal-md" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow" id="tbdRef">Booking</span>
+                    <h2 id="tbdTitle">Reservation Details</h2>
+                </div>
+                <button type="button" class="icon-btn" data-close-modal="touristBookingDetailModal" aria-label="Close">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="modal-body" id="tbdBody"></div>
+        </div>
+    </div>
+
+    <!-- Tourist Cancel Confirmation Modal -->
+    <div class="modal-backdrop" id="touristCancelModal" role="dialog" aria-modal="true" hidden>
+        <div class="modal-dialog modal-sm" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow">Cancellation Policy</span>
+                    <h2>Cancel Booking?</h2>
+                </div>
+            </div>
+            <div class="modal-body">
+                <p id="tCancelMessage" style="margin:0 0 14px;color:var(--text-muted);line-height:1.5;"></p>
+                <div class="proto-note"><strong>No automatic refund:</strong> Cancelling releases your reserved seats immediately. Any eligible refund is handled manually by our team.</div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-close-modal="touristCancelModal">Keep Booking</button>
+                    <button type="button" class="btn btn-danger" id="tCancelConfirmBtn">Yes, Cancel Booking</button>
                 </div>
             </div>
         </div>
@@ -486,9 +630,9 @@
     <!-- Shared Toast Region -->
     <div class="toast-region" id="toastRegion" aria-live="polite"></div>
 
-    <!-- Load shared project seed data (zero duplication), then tourist modules -->
-    <script src="../assets/js/data.js"></script>
-    <script src="assets/js/data.js"></script>
+    <!-- API-integrated Tourist Portal modules (no localStorage demo data loaded) -->
+    <script src="../assets/js/api.js"></script>
+    <script src="assets/js/auth.js"></script>
     <script src="assets/js/booking.js"></script>
     <script src="assets/js/app.js"></script>
 </body>

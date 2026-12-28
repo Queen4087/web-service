@@ -65,6 +65,7 @@ if (trim((string) ($dbConfig['username'] ?? '')) === '') {
 $database = new Database($dbConfig);
 $pdo = $database->connect();
 $registerRoutes = require $backendRoot . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'Routes' . DIRECTORY_SEPARATOR . 'api.php';
+require_once __DIR__ . DIRECTORY_SEPARATOR . 'CsrfTestRouter.php';
 
 $buildEnv = static function (int &$clockTime) use ($config, $database, $registerRoutes): array {
     $session = new SessionManager(
@@ -79,7 +80,7 @@ $buildEnv = static function (int &$clockTime) use ($config, $database, $register
     );
     $router = new Router();
     $registerRoutes($router, $config, $database, $session);
-    return [$router, $session];
+    return [new CsrfTestRouter($router, $session), $session];
 };
 
 $jsonReq = static function (string $method, string $path, array $body = [], array $headers = [], array $query = []): Request {
@@ -177,9 +178,9 @@ $assert(!$containsPasswordHash($adminLoginPayload), 'Login response never expose
 $sessionSnapshot = $loginSession->snapshot();
 $assert(
     isset($sessionSnapshot['_auth_user'])
-        && array_keys($sessionSnapshot['_auth_user']) === ['id', 'role']
+        && array_keys($sessionSnapshot['_auth_user']) === ['id', 'role', 'session_version']
         && !$containsPasswordHash($sessionSnapshot),
-    'Session stores only minimal identity fields (id, role) and never stores password_hash'
+    'Session stores only minimal identity fields (id, role, session_version) and never stores password_hash'
 );
 
 // 5. Current-user (/auth/me) & permissions endpoint
@@ -274,10 +275,10 @@ $assert(
     'Tour Guide allowed update_own_tour_status permission (200)'
 );
 
-// Tampered session role cannot escalate privileges (re-read strictly from DB)
-$guideSession->set('_auth_user', ['id' => 'usr-guide-01', 'role' => 'Admin']);
+// Tampered session role is detected and revokes the session (401)
+$guideSession->set('_auth_user', ['id' => 'usr-guide-01', 'role' => 'Admin', 'session_version' => 1]);
 $tamperedRes = $guideRouter->dispatch($jsonReq('GET', '/api/v1/auth/access/admin'));
-$assert($tamperedRes->getStatusCode() === 403, 'Tampered session role cannot escalate Tour Guide to Admin (re-synced from DB)');
+$assert($tamperedRes->getStatusCode() === 401, 'Tampered session role revokes session immediately (401)');
 
 // ---------------------------------------------------------------------------
 // 10. Session expiration (idle timeout & absolute lifetime)

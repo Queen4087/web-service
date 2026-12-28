@@ -182,6 +182,18 @@ final class Request
         return is_array($user) ? $user : null;
     }
 
+    /**
+     * Returns the authenticated tourist attached by TouristAuthMiddleware, or null.
+     * Kept strictly separate from staff `getUser()`.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getTourist(): ?array
+    {
+        $tourist = $this->getAttribute('tourist');
+        return is_array($tourist) ? $tourist : null;
+    }
+
     public static function normalizePath(string $path): string
     {
         $trimmed = trim($path);

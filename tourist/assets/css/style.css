@@ -1155,3 +1155,172 @@ textarea.input-control {
     font-weight: 500;
     margin: 6px 0 2px;
 }
+
+/* ==========================================================================
+   MILESTONE 22B — TOURIST API INTEGRATION STYLES
+   Uses existing Tourist Portal CSS variables for light and dark themes.
+   ========================================================================== */
+.t-api-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 36px 20px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.t-api-state.is-error {
+    border-color: rgba(180, 35, 24, 0.35);
+    color: var(--text);
+}
+
+.t-spinner {
+    width: 24px;
+    height: 24px;
+    border: 2.5px solid var(--border);
+    border-top-color: var(--brand);
+    border-radius: 50%;
+    animation: t-spin 0.7s linear infinite;
+}
+
+@keyframes t-spin {
+    to { transform: rotate(360deg); }
+}
+
+.auth-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 10px;
+    background: var(--surface-hover, rgba(0, 0, 0, 0.05));
+    margin-bottom: 18px;
+}
+
+.auth-tab {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-weight: 600;
+    font-size: 0.88rem;
+    padding: 9px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.auth-tab.active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.btn-danger {
+    background: #b42318;
+    color: #fff;
+    border: 1px solid #b42318;
+}
+
+.btn-danger:hover:not(:disabled) {
+    background: #912018;
+}
+
+.tourist-bookings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 18px;
+    margin-top: 24px;
+}
+
+.tb-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.tb-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.tb-card-meta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+    font-size: 0.86rem;
+    color: var(--text-muted);
+}
+
+.tb-card-meta strong {
+    display: block;
+    color: var(--text);
+}
+
+.tb-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+}
+
+.tb-status-pill {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border: 1px solid var(--border);
+}
+
+.tb-status-cancelled { color: #b42318; border-color: rgba(180, 35, 24, 0.35); }
+.tb-status-confirmed { color: var(--brand); border-color: rgba(20, 74, 60, 0.35); }
+.tb-status-pending { color: #9a6700; border-color: rgba(196, 152, 72, 0.45); }
+
+.nav-account-btn {
+    max-width: 170px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tb-auth-callout {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.tb-auth-callout p {
+    color: var(--text-muted);
+    margin: 6px 0 0;
+}
+
+.form-global-err {
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(180, 35, 24, 0.35);
+    background: rgba(180, 35, 24, 0.08);
+    color: #b42318;
+    font-size: 0.85rem;
+}
+
+[data-theme="dark"] .form-global-err {
+    color: #f97066;
+}

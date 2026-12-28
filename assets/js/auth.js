@@ -1,225 +1,176 @@
 /* ==========================================================================
-   GROUP 5 TOUR MANAGEMENT — DEMO AUTHENTICATION & CENTRALIZED RBAC (MILESTONE 8)
-   WARNING — SECURITY LIMITATION:
-   This module is a FRONTEND PROTOTYPE ONLY using browser localStorage.
-   Client-side login, non-cryptographic demo tokens, and hash route guards do
-   NOT provide real security. Production authentication (password_hash /
-   password_verify, HTTP-only sessions, and server-side RBAC) MUST be enforced
-   in the future plain PHP REST API backend.
+   GROUP 5 TOUR MANAGEMENT — SERVER-SIDE STAFF AUTHENTICATION & RBAC
+   Milestone 22A: Uses PHP HttpOnly session cookies via ApiClient.
+   No passwords, demo tokens, or session IDs are ever stored in localStorage.
+   All role/view/action permissions come directly from GET /api/v1/auth/permissions.
    ========================================================================== */
 
 (function () {
     'use strict';
 
-    const SESSION_KEY = 'g5-auth-session-v1';
-    const USERS_KEY = 'g5-users-v1';
-    const SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours demo session lifetime
+    const api = window.ApiClient;
+    if (!api) return;
 
-    /* Centralized Role-Based Access Control (RBAC) Matrix */
-    const ROLE_PERMISSIONS = {
-        Admin: {
-            label: 'Administrator',
-            defaultView: 'dashboard',
-            views: [
-                'dashboard',
-                'destinations',
-                'packages',
-                'guides',
-                'schedules',
-                'bookings',
-                'participants',
-                'reports',
-                'users',
-                'settings'
-            ],
-            actions: [
-                'manage_users',
-                'manage_destinations',
-                'manage_packages',
-                'manage_guides',
-                'manage_schedules',
-                'manage_bookings',
-                'view_financials'
-            ]
-        },
-        Manager: {
-            label: 'Tour Manager',
-            defaultView: 'dashboard',
-            views: [
-                'dashboard',
-                'destinations',
-                'packages',
-                'guides',
-                'schedules',
-                'bookings',
-                'participants',
-                'reports'
-            ],
-            actions: [
-                'manage_destinations',
-                'manage_packages',
-                'manage_guides',
-                'manage_schedules',
-                'manage_bookings',
-                'view_financials'
-            ]
-        },
-        'Tour Guide': {
-            label: 'Tour Guide',
-            defaultView: 'guide-dashboard',
-            views: ['guide-dashboard'],
-            actions: [
-                'view_assigned_schedules',
-                'update_own_tour_status'
-            ]
-        }
+    const state = {
+        user: null,
+        permissions: null,
+        session: null
     };
 
-    /* Non-cryptographic prototype digest ONLY for demo form comparison (NOT for production!) */
-    function computeDemoToken(input) {
-        const str = String(input || '');
-        let hash = 5381;
-        for (let i = 0; i < str.length; i++) {
-            hash = ((hash << 5) + hash + str.charCodeAt(i)) >>> 0;
-        }
-        return `djb2:${hash}`;
-    }
-
-    function readUsersFromStorage() {
-        try {
-            const raw = localStorage.getItem(USERS_KEY);
-            if (raw !== null) {
-                const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed)) return parsed;
-            }
-        } catch (err) {
-            /* Fall back safely */
-        }
-        return (window.TOUR_DATA && Array.isArray(window.TOUR_DATA.staffUserRecords))
-            ? window.TOUR_DATA.staffUserRecords
-            : [];
-    }
-
-    function readSessionRaw() {
-        try {
-            const raw = localStorage.getItem(SESSION_KEY);
-            return raw ? JSON.parse(raw) : null;
-        } catch (err) {
-            return null;
-        }
-    }
-
-    function clearSession() {
-        try {
-            localStorage.removeItem(SESSION_KEY);
-        } catch (err) {
-            /* Ignore */
-        }
-    }
-
-    /* Validate session expiry AND ensure user still exists and is Active */
-    function getCurrentUser() {
-        const session = readSessionRaw();
-        if (!session || !session.userId || !session.expiresAt) return null;
-
-        if (Date.now() > Number(session.expiresAt)) {
-            clearSession();
-            return null;
-        }
-
-        const user = readUsersFromStorage().find((u) => u.id === session.userId);
-        if (!user || user.status !== 'Active') {
-            clearSession();
-            return null;
-        }
-
-        /* Never expose demoAuthToken to UI layer */
+    function normalizeUser(raw) {
+        if (!raw || typeof raw !== 'object' || !raw.id) return null;
         return {
-            id: user.id,
-            fullName: user.fullName,
-            email: user.email,
-            role: ROLE_PERMISSIONS[user.role] ? user.role : 'Tour Guide',
-            status: user.status,
-            guideId: user.guideId || null,
-            createdDate: user.createdDate || '',
-            expiresAt: Number(session.expiresAt)
+            id: String(raw.id),
+            fullName: String(raw.full_name || raw.fullName || ''),
+            email: String(raw.email || ''),
+            role: String(raw.role || ''),
+            status: String(raw.status || ''),
+            guideId: raw.guide_id || raw.guideId || null,
+            createdAt: raw.created_at || raw.createdDate || ''
         };
+    }
+
+    function normalizePermissions(raw) {
+        if (!raw || typeof raw !== 'object') return null;
+        return {
+            role: String(raw.role || ''),
+            label: String(raw.label || raw.role || 'Staff'),
+            defaultView: String(raw.default_view || 'dashboard'),
+            views: Array.isArray(raw.views) ? raw.views.slice() : [],
+            actions: Array.isArray(raw.actions) ? raw.actions.slice() : []
+        };
+    }
+
+    function clearInMemoryState() {
+        state.user = null;
+        state.permissions = null;
+        state.session = null;
+        if (typeof api.clearCsrfToken === 'function') api.clearCsrfToken();
+    }
+
+    async function loadPermissions() {
+        const res = await api.get('/auth/permissions', null, { skipAuthRedirect: true });
+        state.permissions = normalizePermissions(res && res.data);
+        return state.permissions;
+    }
+
+    /**
+     * Checks live backend session on page load/refresh.
+     * Never falls back to localStorage.
+     */
+    async function bootstrap() {
+        try {
+            const meRes = await api.get('/auth/me', null, { skipAuthRedirect: true });
+            const user = normalizeUser(meRes && meRes.data && meRes.data.user);
+            if (!user) {
+                clearInMemoryState();
+                return { ok: false, expired: false };
+            }
+            state.user = user;
+            state.session = (meRes.data && meRes.data.session) || null;
+            await loadPermissions();
+            return { ok: true, user: state.user, permissions: state.permissions };
+        } catch (err) {
+            clearInMemoryState();
+            return {
+                ok: false,
+                expired: Boolean(err && err.status === 401),
+                networkError: Boolean(err && err.isNetworkError),
+                error: err && err.message ? err.message : ''
+            };
+        }
+    }
+
+    async function login(email, password) {
+        const cleanEmail = String(email || '').trim().toLowerCase();
+        const cleanPass = String(password || '');
+
+        if (!cleanEmail || !cleanPass) {
+            return { ok: false, error: 'Please enter both your email address and password.' };
+        }
+
+        try {
+            const res = await api.post(
+                '/auth/login',
+                { email: cleanEmail, password: cleanPass },
+                { skipAuthRedirect: true }
+            );
+            const user = normalizeUser(res && res.data && res.data.user);
+            if (!user) {
+                return { ok: false, error: 'Unexpected authentication response from server.' };
+            }
+            state.user = user;
+            state.session = (res.data && res.data.session) || null;
+            await loadPermissions();
+            return { ok: true, user: state.user, permissions: state.permissions };
+        } catch (err) {
+            clearInMemoryState();
+            return {
+                ok: false,
+                status: err ? err.status : 0,
+                error: api.firstErrorMessage(err, 'Invalid email or password.')
+            };
+        }
+    }
+
+    async function logout() {
+        try {
+            await api.post('/auth/logout', {}, { skipAuthRedirect: true });
+        } catch (err) {
+            /* Always clear local memory state even if the network call fails */
+        } finally {
+            clearInMemoryState();
+        }
+    }
+
+    function getCurrentUser() {
+        return state.user;
+    }
+
+    function getPermissions() {
+        return state.permissions;
     }
 
     function getSessionInfo() {
-        const session = readSessionRaw();
-        const user = getCurrentUser();
-        if (!user || !session) return null;
-        return { user, loginAt: session.loginAt, expiresAt: session.expiresAt };
-    }
-
-    function login(email, passphrase) {
-        const cleanEmail = String(email || '').trim().toLowerCase();
-        const cleanPass = String(passphrase || '');
-
-        if (!cleanEmail || !cleanPass) {
-            return { ok: false, error: 'Please enter both your email address and demo passphrase.' };
-        }
-
-        const user = readUsersFromStorage().find(
-            (u) => String(u.email || '').trim().toLowerCase() === cleanEmail
-        );
-
-        if (!user) {
-            return { ok: false, error: 'Invalid credentials. No staff account matched that email.' };
-        }
-
-        if (user.status !== 'Active') {
-            return { ok: false, error: 'This staff account has been deactivated. Contact an Administrator.' };
-        }
-
-        const providedToken = computeDemoToken(cleanPass);
-        if (!user.demoAuthToken || providedToken !== user.demoAuthToken) {
-            return { ok: false, error: 'Invalid email or demo passphrase. Use the classroom demo credentials below.' };
-        }
-
-        const now = Date.now();
-        const sessionObj = {
-            userId: user.id,
-            email: user.email,
-            role: user.role,
-            loginAt: now,
-            expiresAt: now + SESSION_TTL_MS
-        };
-
-        try {
-            localStorage.setItem(SESSION_KEY, JSON.stringify(sessionObj));
-        } catch (err) {
-            return { ok: false, error: 'Could not save session in browser localStorage.' };
-        }
-
-        return { ok: true, user: getCurrentUser() };
-    }
-
-    function logout() {
-        clearSession();
+        if (!state.user) return null;
+        return { user: state.user, session: state.session };
     }
 
     function getRoleConfig(role) {
-        return ROLE_PERMISSIONS[role] || ROLE_PERMISSIONS['Tour Guide'];
+        if (state.permissions && (!role || state.permissions.role === role)) {
+            return state.permissions;
+        }
+        return {
+            role: role || '',
+            label: role || 'Staff',
+            defaultView: 'dashboard',
+            views: [],
+            actions: []
+        };
     }
 
     function getDefaultView(user) {
-        const current = user || getCurrentUser();
+        const current = user || state.user;
         if (!current) return 'dashboard';
-        return getRoleConfig(current.role).defaultView;
-    }
-
-    function canAccessView(viewId, user) {
-        const current = user || getCurrentUser();
-        if (!current) return false;
-        return getRoleConfig(current.role).views.includes(viewId);
+        return state.permissions && state.permissions.defaultView
+            ? state.permissions.defaultView
+            : 'dashboard';
     }
 
     function hasPermission(actionKey, user) {
-        const current = user || getCurrentUser();
-        if (!current) return false;
-        return getRoleConfig(current.role).actions.includes(actionKey);
+        const current = user || state.user;
+        if (!current || !state.permissions) return false;
+        return state.permissions.actions.includes(actionKey);
+    }
+
+    function canAccessView(viewId, user) {
+        const current = user || state.user;
+        if (!current || !state.permissions) return false;
+        // Payments ledger view is strictly gated by the backend view_financials permission.
+        if (viewId === 'payments') {
+            return state.permissions.actions.includes('view_financials');
+        }
+        return state.permissions.views.includes(viewId);
     }
 
     function getInitials(name) {
@@ -230,14 +181,13 @@
     }
 
     window.AuthModule = {
-        SESSION_KEY,
-        USERS_KEY,
-        ROLE_PERMISSIONS,
-        computeDemoToken,
-        getCurrentUser,
-        getSessionInfo,
+        bootstrap,
         login,
         logout,
+        clearInMemoryState,
+        getCurrentUser,
+        getPermissions,
+        getSessionInfo,
         getRoleConfig,
         getDefaultView,
         canAccessView,

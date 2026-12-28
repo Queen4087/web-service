@@ -31,9 +31,13 @@ final class AuthMiddleware
         $user = $this->authService->getAuthenticatedUser();
 
         if ($user === null) {
-            $message = $this->authService->wasLastLookupExpired()
-                ? 'Session has expired. Please sign in again.'
-                : 'Authentication required.';
+            if ($this->authService->wasLastLookupRevoked()) {
+                $message = 'Session has been revoked due to a security update. Please sign in again.';
+            } elseif ($this->authService->wasLastLookupExpired()) {
+                $message = 'Session has expired. Please sign in again.';
+            } else {
+                $message = 'Authentication required.';
+            }
 
             return Response::error($message, 401);
         }

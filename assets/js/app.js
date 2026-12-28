@@ -20,6 +20,8 @@
         searchQuery: '',
         statusFilter: 'all',
         chartRange: '12m',
+        liveTrends: null,
+        liveDashboard: null,
         notifications: data.notifications.map((item) => ({ ...item }))
     };
 
@@ -68,6 +70,7 @@
         tourGuidesView: document.getElementById('tourGuidesView'),
         tourSchedulesView: document.getElementById('tourSchedulesView'),
         bookingsView: document.getElementById('bookingsView'),
+        paymentsView: document.getElementById('paymentsView'),
         usersView: document.getElementById('usersView'),
         reportsView: document.getElementById('reportsView'),
         guideDashboardView: document.getElementById('guideDashboardView'),
@@ -267,6 +270,7 @@
             dom.tourGuidesView,
             dom.tourSchedulesView,
             dom.bookingsView,
+            dom.paymentsView,
             dom.usersView,
             dom.reportsView,
             dom.guideDashboardView,
@@ -302,125 +306,63 @@
         `;
     }
 
-    function renderGuideDashboard(user) {
+    async function renderGuideDashboard(user) {
         if (!dom.guideDashboardView || !user) return;
-        const guideProfile =
-            window.TourGuidesModule && typeof window.TourGuidesModule.getByUserId === 'function'
-                ? window.TourGuidesModule.getByUserId(user.id)
-                : (user.guideId && window.TourGuidesModule ? window.TourGuidesModule.getById(user.guideId) : null);
+        const api = window.ApiClient;
+        if (!api) return;
+        dom.guideDashboardView.innerHTML = api.renderLoading('Loading your assigned schedules...');
+        try {
+            const res = await api.get('/schedules', { page: 1, per_page: 100, sort: 'departure_date', order: 'asc' });
+            const assigned = (res.data && res.data.items) || [];
+            const upcomingCount = assigned.filter((s) => s.status === 'Upcoming').length;
+            const ongoingCount = assigned.filter((s) => s.status === 'Ongoing').length;
+            const completedCount = assigned.filter((s) => s.status === 'Completed').length;
 
-        if (!guideProfile) {
+            const cardsHtml = assigned.length
+                ? assigned.map((s) => `
+                    <article class="card guide-tour-card">
+                        <div class="bk-card-head">
+                            <div>
+                                <span class="ref-code">${escapeHtml(s.id)}</span>
+                                <h3 class="sched-card-title">${escapeHtml((s.package && s.package.name) || s.package_id)}</h3>
+                                <span class="customer-origin">${escapeHtml(s.departure_date)} &rarr; ${escapeHtml(s.return_date)}</span>
+                            </div>
+                            <span class="status-badge ${s.status === 'Ongoing' ? 'sched-ongoing' : (s.status === 'Completed' ? 'status-confirmed' : (s.status === 'Cancelled' ? 'status-cancelled' : 'sched-upcoming'))}">${escapeHtml(s.status)}</span>
+                        </div>
+                        <div class="bk-trip-meta">
+                            <strong>Occupancy: ${Number(s.booked_participants || 0)} / ${Number(s.max_participants || 0)} guests</strong>
+                            <span class="customer-origin">Read-only view · Status updates require Manager or Admin access.</span>
+                        </div>
+                        ${s.notes ? `<p class="guide-exp-text">${escapeHtml(s.notes)}</p>` : ''}
+                    </article>
+                `).join('')
+                : '<div class="empty-state dest-empty"><h3>No tours assigned yet</h3><p>When a Manager assigns you to a departure, it will appear here.</p></div>';
+
             dom.guideDashboardView.innerHTML = `
-                <article class="access-denied-card">
-                    <div class="denied-icon">${iconSvg('guides')}</div>
-                    <h1>No Linked Guide Profile</h1>
-                    <p>This Tour Guide account (${escapeHtml(user.email)}) is not yet linked to a guide profile via <code>guide.userId</code>. Ask an Administrator to link it in User Management.</p>
-                </article>
+                <header class="page-header-card">
+                    <div class="page-header-copy">
+                        <span class="eyebrow">Tour Guide Workspace &middot; Live MySQL API</span>
+                        <h1 class="welcome-title page-title">Welcome, ${escapeHtml(user.fullName)}</h1>
+                        <p class="welcome-subtitle">
+                            Read-only overview of your assigned departures. Administrative CRUD and financial records are restricted by server-side RBAC.
+                        </p>
+                    </div>
+                </header>
+
+                <section class="stats-grid" aria-label="Guide Assignment Summary">
+                    <article class="stat-card"><div class="stat-top"><span class="stat-label">Assigned Tours</span><span class="stat-icon">${iconSvg('compass')}</span></div><div class="stat-value">${assigned.length}</div><div class="stat-footer"><span class="stat-comparison">Total linked departures</span></div></article>
+                    <article class="stat-card accent-gold"><div class="stat-top"><span class="stat-label">Upcoming</span><span class="stat-icon">${iconSvg('schedules')}</span></div><div class="stat-value">${upcomingCount}</div><div class="stat-footer"><span class="stat-comparison">Future departures</span></div></article>
+                    <article class="stat-card"><div class="stat-top"><span class="stat-label">Ongoing</span><span class="stat-icon">${iconSvg('destinations')}</span></div><div class="stat-value">${ongoingCount}</div><div class="stat-footer"><span class="stat-comparison">Active in field</span></div></article>
+                    <article class="stat-card accent-gold"><div class="stat-top"><span class="stat-label">Completed</span><span class="stat-icon">${iconSvg('checkCircle')}</span></div><div class="stat-value">${completedCount}</div><div class="stat-footer"><span class="stat-comparison">Finished tours</span></div></article>
+                </section>
+
+                <section class="guide-dash-grid" aria-label="Assigned Departures">
+                    ${cardsHtml}
+                </section>
             `;
-            return;
+        } catch (err) {
+            dom.guideDashboardView.innerHTML = api.renderError(api.firstErrorMessage(err, 'Could not load assigned schedules.'));
         }
-
-        const allSchedules = window.TourSchedulesModule ? window.TourSchedulesModule.getRecords() : [];
-        const assigned = allSchedules
-            .filter((s) => s.guideId === guideProfile.id)
-            .sort((a, b) => a.departureDate.localeCompare(b.departureDate));
-
-        const allBookings = window.BookingsModule ? window.BookingsModule.getRecords() : [];
-        const upcomingCount = assigned.filter((s) => s.status === 'Upcoming').length;
-        const ongoingCount = assigned.filter((s) => s.status === 'Ongoing').length;
-        const completedCount = assigned.filter((s) => s.status === 'Completed').length;
-
-        const cardsHtml = assigned.length
-            ? assigned
-                .map((s) => {
-                    const pkg = window.TourPackagesModule ? window.TourPackagesModule.getById(s.packageId) : null;
-                    const destNames = pkg && Array.isArray(pkg.destinationIds) && window.DestinationsModule
-                        ? pkg.destinationIds.map((id) => {
-                            const d = window.DestinationsModule.getById(id);
-                            return d ? d.name : 'Removed Destination';
-                        }).join(', ')
-                        : '—';
-
-                    /* Non-financial participant list needed by the guide (no payment/revenue data exposed) */
-                    const roster = allBookings.filter((b) => b.scheduleId === s.id && b.bookingStatus !== 'Cancelled');
-                    const rosterHtml = roster.length
-                        ? roster
-                            .map((b) => `
-                                <div class="guide-roster-row">
-                                    <div>
-                                        <strong>${escapeHtml(b.customerName)}</strong>
-                                        <span class="customer-origin"> · ${escapeHtml(b.phone)}</span>
-                                    </div>
-                                    <span class="participant-chip">${b.participants} guest${b.participants === 1 ? '' : 's'}</span>
-                                </div>
-                            `)
-                            .join('')
-                        : '<span class="customer-origin">No active participant bookings yet.</span>';
-
-                    const canUpdateStatus = s.status !== 'Cancelled';
-                    return `
-                        <article class="card guide-tour-card">
-                            <div class="bk-card-head">
-                                <div>
-                                    <span class="ref-code">${escapeHtml(s.id)}</span>
-                                    <h3 class="sched-card-title">${escapeHtml(pkg ? pkg.name : 'Tour Package')}</h3>
-                                    <span class="customer-origin">${escapeHtml(s.departureDate)} &rarr; ${escapeHtml(s.returnDate)}</span>
-                                </div>
-                                <span class="status-badge ${s.status === 'Ongoing' ? 'sched-ongoing' : (s.status === 'Completed' ? 'status-confirmed' : (s.status === 'Cancelled' ? 'status-cancelled' : 'sched-upcoming'))}">${escapeHtml(s.status)}</span>
-                            </div>
-
-                            <div class="bk-trip-meta">
-                                <strong>Destinations: ${escapeHtml(destNames)}</strong>
-                                <span class="customer-origin">Capacity: ${s.bookedParticipants} / ${s.maxParticipants} guests</span>
-                            </div>
-
-                            ${s.notes ? `<p class="guide-exp-text">${escapeHtml(s.notes)}</p>` : ''}
-
-                            <div class="guide-roster-box">
-                                <span class="guide-meta-label">Assigned Participant Roster (Non-Financial)</span>
-                                ${rosterHtml}
-                            </div>
-
-                            ${canUpdateStatus ? `
-                            <div class="guide-status-control">
-                                <label class="form-label-sm" for="gtStatus-${escapeHtml(s.id)}">Update Tour Progress</label>
-                                <select id="gtStatus-${escapeHtml(s.id)}" class="filter-select guide-mini-select" data-guide-tour-status="${escapeHtml(s.id)}">
-                                    <option value="Upcoming"${s.status === 'Upcoming' ? ' selected' : ''}>Upcoming</option>
-                                    <option value="Ongoing"${s.status === 'Ongoing' ? ' selected' : ''}>Ongoing</option>
-                                    <option value="Completed"${s.status === 'Completed' ? ' selected' : ''}>Completed</option>
-                                </select>
-                            </div>` : ''}
-                        </article>
-                    `;
-                })
-                .join('')
-            : '<div class="empty-state dest-empty"><h3>No tours assigned yet</h3><p>When a Manager assigns you to a departure, it will appear here.</p></div>';
-
-        dom.guideDashboardView.innerHTML = `
-            <header class="page-header-card">
-                <div class="page-header-copy">
-                    <span class="eyebrow">Tour Guide Workspace</span>
-                    <h1 class="welcome-title page-title">Welcome, ${escapeHtml(guideProfile.fullName)}</h1>
-                    <p class="welcome-subtitle">
-                        Review your assigned departures, destination highlights, participant rosters, and update active tour progress.
-                    </p>
-                </div>
-                <div class="page-header-actions">
-                    <span class="status-badge ${guideProfile.availability === 'Available' ? 'avail-available' : (guideProfile.availability === 'On Tour' ? 'avail-on-tour' : 'avail-unavailable')}">${escapeHtml(guideProfile.availability)}</span>
-                </div>
-            </header>
-
-            <section class="stats-grid" aria-label="Guide Assignment Summary">
-                <article class="stat-card"><div class="stat-top"><span class="stat-label">Assigned Tours</span><span class="stat-icon">${iconSvg('compass')}</span></div><div class="stat-value">${assigned.length}</div><div class="stat-footer"><span class="stat-comparison">Total linked departures</span></div></article>
-                <article class="stat-card accent-gold"><div class="stat-top"><span class="stat-label">Upcoming</span><span class="stat-icon">${iconSvg('schedules')}</span></div><div class="stat-value">${upcomingCount}</div><div class="stat-footer"><span class="stat-comparison">Future departures</span></div></article>
-                <article class="stat-card"><div class="stat-top"><span class="stat-label">Ongoing</span><span class="stat-icon">${iconSvg('destinations')}</span></div><div class="stat-value">${ongoingCount}</div><div class="stat-footer"><span class="stat-comparison">Active in field</span></div></article>
-                <article class="stat-card accent-gold"><div class="stat-top"><span class="stat-label">Completed</span><span class="stat-icon">${iconSvg('checkCircle')}</span></div><div class="stat-value">${completedCount}</div><div class="stat-footer"><span class="stat-comparison">Finished tours</span></div></article>
-            </section>
-
-            <section class="guide-dash-grid" aria-label="Assigned Departures">
-                ${cardsHtml}
-            </section>
-        `;
     }
 
     function navigateTo(viewId, skipHashUpdate) {
@@ -485,6 +427,10 @@
             dom.bookingsView.hidden = false;
             dom.breadcrumbCurrent.textContent = 'Bookings';
             window.BookingsModule.render();
+        } else if (requested === 'payments' && window.PaymentsModule) {
+            dom.paymentsView.hidden = false;
+            dom.breadcrumbCurrent.textContent = 'Payments & Refunds';
+            window.PaymentsModule.render();
         } else if (requested === 'users' && window.UsersModule) {
             dom.usersView.hidden = false;
             dom.breadcrumbCurrent.textContent = 'User Management';
@@ -565,13 +511,110 @@
        Booking Analytics — Vanilla JS Responsive SVG Area/Line Chart
        ---------------------------------------------------------------------- */
     function getChartSeries() {
-        const all = data.monthlyAnalytics;
+        const all = Array.isArray(state.liveTrends) ? state.liveTrends : [];
         return state.chartRange === '6m' ? all.slice(-6) : all.slice();
+    }
+
+    async function loadDashboardSummary() {
+        const api = window.ApiClient;
+        const auth = window.AuthModule;
+        const user = auth ? auth.getCurrentUser() : null;
+        if (!api || !user || !auth.hasPermission('manage_bookings', user)) return;
+        try {
+            const year = String(new Date().getFullYear());
+            const res = await api.get('/reports/dashboard', { from: `${year}-01-01`, to: `${year}-12-31` });
+            const d = res && res.data;
+            if (!d || d.scope !== 'management') return;
+            state.liveDashboard = d;
+            state.liveTrends = Array.isArray(d.booking_trends)
+                ? d.booking_trends.map((t) => ({
+                    month: t.period,
+                    fullMonth: t.period,
+                    total: Number(t.total || 0),
+                    confirmed: Number(t.confirmed || 0)
+                }))
+                : [];
+
+            // Populate KPI cards strictly from authoritative API summary
+            const destCard = data.stats.find((s) => s.id === 'destinations');
+            if (destCard && d.destinations) {
+                destCard.value = d.destinations.active;
+                destCard.formatted = Number(d.destinations.active).toLocaleString();
+                destCard.trend = 'Active';
+                destCard.comparison = 'Live database';
+            }
+            const pkgCard = data.stats.find((s) => s.id === 'packages');
+            if (pkgCard && d.packages) {
+                pkgCard.value = d.packages.active;
+                pkgCard.formatted = Number(d.packages.active).toLocaleString();
+                pkgCard.trend = 'Active';
+                pkgCard.comparison = 'Live database';
+            }
+            const guideCard = data.stats.find((s) => s.id === 'guides');
+            if (guideCard && d.guides) {
+                guideCard.value = d.guides.active;
+                guideCard.formatted = Number(d.guides.active).toLocaleString();
+                guideCard.trend = 'Active';
+                guideCard.comparison = 'Live database';
+            }
+            const bkCard = data.stats.find((s) => s.id === 'bookings');
+            if (bkCard && d.bookings) {
+                bkCard.value = d.bookings.total;
+                bkCard.formatted = Number(d.bookings.total).toLocaleString();
+                bkCard.trend = `${d.bookings.confirmed} confirmed`;
+                bkCard.comparison = `${d.bookings.pending} pending · ${d.bookings.cancelled} cancelled`;
+            }
+            renderStats();
+            if (d.schedules) renderScheduleStrip(Object.assign({ totalSeatsOpen: '—' }, d.schedules));
+
+            if (dom.dashboardBookingStrip && d.financial && auth.hasPermission('view_financials', user)) {
+                const fmt = (n) => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                dom.dashboardBookingStrip.innerHTML = `
+                    <div class="strip-label">
+                        ${iconSvg('wallet')}
+                        <span>Financial Summary (Completed Ledger)</span>
+                    </div>
+                    <div class="strip-metrics">
+                        <button type="button" class="strip-pill" data-strip-nav="payments">
+                            <strong>${fmt(d.financial.gross_completed_payments)}</strong>
+                            <span>Completed Payments</span>
+                        </button>
+                        <button type="button" class="strip-pill" data-strip-nav="payments">
+                            <strong>${fmt(d.financial.completed_refunds_total)}</strong>
+                            <span>Refunds</span>
+                        </button>
+                        <button type="button" class="strip-pill" data-strip-nav="payments">
+                            <strong>${fmt(d.financial.net_collected)}</strong>
+                            <span>Net Collected</span>
+                        </button>
+                        <button type="button" class="strip-pill strip-pill-gold" data-strip-nav="payments">
+                            <strong>${fmt(d.financial.outstanding_balance)}</strong>
+                            <span>Outstanding</span>
+                        </button>
+                    </div>
+                    <button type="button" class="text-link-btn" data-strip-nav="payments">View Ledger &rarr;</button>
+                `;
+            } else if (dom.dashboardBookingStrip && d.bookings) {
+                renderBookingFinanceStrip(d.bookings);
+            }
+            renderBookingChart();
+        } catch (err) {
+            if (dom.chartSummary) {
+                dom.chartSummary.innerHTML = `<div class="summary-metric"><span>Dashboard API error</span><strong>${escapeHtml(err.message || 'Retry')}</strong></div>`;
+            }
+        }
     }
 
     function renderBookingChart() {
         const series = getChartSeries();
-        if (!series.length || !dom.bookingChart) return;
+        if (!dom.bookingChart) return;
+        if (!series.length) {
+            dom.bookingChart.innerHTML = '';
+            if (dom.chartSummary) {
+                dom.chartSummary.innerHTML = '<div class="summary-metric"><span>No booking trends recorded for this period yet.</span></div>';
+            }
+            return;
+        }
 
         const containerWidth = Math.max(dom.chartContainer.clientWidth || 640, 300);
         const containerHeight = Math.max(dom.chartContainer.clientHeight || 260, 220);
@@ -608,7 +651,7 @@
 
         const xAt = (idx) => {
             if (series.length === 1) return pad.left + plotW / 2;
-            return pad.left + (plotW * idx) / (series.length - 1);
+            return pad.left + (plotW * idx) / Math.max(series.length - 1, 1);
         };
         const yAt = (val) => pad.top + plotH - (val / yMax) * plotH;
 
@@ -769,50 +812,69 @@
        Popular Destinations (filtered by search input)
        ---------------------------------------------------------------------- */
     function renderDestinations() {
+        if (!dom.destinationsGrid) return 0;
         const query = state.searchQuery.trim().toLowerCase();
-        const filtered = data.destinations.filter((dest) => {
+        const liveRecords =
+            window.DestinationsModule && typeof window.DestinationsModule.getRecords === 'function'
+                ? window.DestinationsModule.getRecords()
+                : [];
+
+        const filtered = liveRecords.filter((dest) => {
             if (!query) return true;
             return (
-                dest.name.toLowerCase().includes(query) ||
-                dest.location.toLowerCase().includes(query) ||
-                dest.category.toLowerCase().includes(query) ||
-                dest.description.toLowerCase().includes(query)
+                String(dest.name || '').toLowerCase().includes(query) ||
+                String(dest.city || '').toLowerCase().includes(query) ||
+                String(dest.region || '').toLowerCase().includes(query) ||
+                String(dest.shortDescription || '').toLowerCase().includes(query)
             );
         });
+
+        if (!liveRecords.length) {
+            dom.destinationsGrid.innerHTML = `
+                <div class="empty-state">
+                    <h3>No destinations available</h3>
+                    <p>Live destinations will appear here once loaded from the API.</p>
+                </div>
+            `;
+            return 0;
+        }
 
         if (!filtered.length) {
             dom.destinationsGrid.innerHTML = `
                 <div class="empty-state">
                     <h3>No matching destinations</h3>
-                    <p>No sample destinations match &ldquo;${escapeHtml(state.searchQuery)}&rdquo;.</p>
+                    <p>No live destinations match &ldquo;${escapeHtml(state.searchQuery)}&rdquo;.</p>
                 </div>
             `;
             return 0;
         }
 
         const pinIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>';
-        const starIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path></svg>';
 
         dom.destinationsGrid.innerHTML = filtered
+            .slice(0, 8)
             .map(
-                (dest) => `
-                    <article class="destination-card" tabindex="0" role="button" data-dest-name="${escapeHtml(dest.name)}" aria-label="${escapeHtml(dest.name)} in ${escapeHtml(dest.location)}">
-                        <div class="dest-media">
-                            <img src="${escapeHtml(dest.image)}" alt="${escapeHtml(dest.alt)}" loading="lazy">
-                            <span class="dest-category">${escapeHtml(dest.category)}</span>
-                            <span class="dest-rating">${starIcon}${escapeHtml(dest.rating)}</span>
-                        </div>
-                        <div class="dest-body">
-                            <h3 class="dest-name">${escapeHtml(dest.name)}</h3>
-                            <div class="dest-location">${pinIcon}<span>${escapeHtml(dest.location)}</span></div>
-                            <p class="dest-desc">${escapeHtml(dest.description)}</p>
-                            <div class="dest-footer">
-                                <span class="dest-tours">${dest.tourCount} active tours</span>
-                                <span class="dest-popularity">${escapeHtml(dest.popularity)}</span>
+                (dest) => {
+                    const location = [dest.city, dest.region].filter(Boolean).join(', ');
+                    const pkgCount = Number(dest.packageCount || 0);
+                    return `
+                        <article class="destination-card" tabindex="0" role="button" data-dest-name="${escapeHtml(dest.name)}" aria-label="${escapeHtml(dest.name)} in ${escapeHtml(location)}">
+                            <div class="dest-media">
+                                <img src="${escapeHtml(dest.image)}" alt="${escapeHtml(dest.imageAlt || dest.name)}" loading="lazy">
+                                <span class="dest-category">${escapeHtml(dest.region || 'Ethiopia')}</span>
                             </div>
-                        </div>
-                    </article>
-                `
+                            <div class="dest-body">
+                                <h3 class="dest-name">${escapeHtml(dest.name)}</h3>
+                                <div class="dest-location">${pinIcon}<span>${escapeHtml(location || '—')}</span></div>
+                                <p class="dest-desc">${escapeHtml(dest.shortDescription || '')}</p>
+                                <div class="dest-footer">
+                                    <span class="dest-tours">${pkgCount} package${pkgCount === 1 ? '' : 's'}</span>
+                                    <span class="status-badge status-${escapeHtml(String(dest.status || 'Active').toLowerCase())}">${escapeHtml(dest.status || 'Active')}</span>
+                                </div>
+                            </div>
+                        </article>
+                    `;
+                }
             )
             .join('');
 
@@ -1055,10 +1117,13 @@
                 );
             } else if (action === 'signout') {
                 if (window.AuthModule) {
-                    window.AuthModule.logout();
+                    window.AuthModule.logout().then(() => {
+                        showLoginScreen();
+                        showToast('Signed Out', 'Your server session has been terminated.');
+                    });
+                } else {
+                    showLoginScreen();
                 }
-                showLoginScreen();
-                showToast('Signed Out', 'Your demo staff session has been cleared.');
             }
         });
 
@@ -1289,16 +1354,8 @@
             renderStats();
         }
 
-        /* Keep live destination names & deleted states synchronized in Tour Packages, Schedules & Reports */
-        if (window.TourPackagesModule && typeof window.TourPackagesModule.refresh === 'function') {
-            window.TourPackagesModule.refresh();
-        }
-        if (window.TourSchedulesModule && typeof window.TourSchedulesModule.refresh === 'function') {
-            window.TourSchedulesModule.refresh();
-        }
-        if (window.ReportsModule && typeof window.ReportsModule.refresh === 'function') {
-            window.ReportsModule.refresh();
-        }
+        /* Keep dashboard destinations grid synchronized without cascading API refreshes */
+        renderDestinations();
     }
 
     function syncPackageCounts(pkgStats) {
@@ -1321,34 +1378,7 @@
             renderStats();
         }
 
-        if (window.TourSchedulesModule && typeof window.TourSchedulesModule.refresh === 'function') {
-            window.TourSchedulesModule.refresh();
-        }
-    }
-
-    function syncGuideCounts(guideStats) {
-        if (!guideStats) return;
-
-        const navItem = data.navigation
-            .flatMap((g) => g.items)
-            .find((i) => i.id === 'guides');
-        if (navItem) {
-            navItem.badge = String(guideStats.total);
-            renderSidebar();
-        }
-
-        const guideStatCard = data.stats.find((s) => s.id === 'guides');
-        if (guideStatCard) {
-            guideStatCard.value = guideStats.active;
-            guideStatCard.formatted = guideStats.active.toLocaleString();
-            guideStatCard.trend = `${guideStats.available} available`;
-            guideStatCard.comparison = `of ${guideStats.total} total`;
-            renderStats();
-        }
-
-        if (window.TourSchedulesModule && typeof window.TourSchedulesModule.refresh === 'function') {
-            window.TourSchedulesModule.refresh();
-        }
+        /* Avoid cascading API refresh loops */
     }
 
     function renderScheduleStrip(schedStats) {
@@ -1391,34 +1421,30 @@
             renderSidebar();
         }
         renderScheduleStrip(schedStats);
-        if (window.BookingsModule && typeof window.BookingsModule.refresh === 'function') {
-            window.BookingsModule.refresh();
-        }
     }
 
     function renderBookingFinanceStrip(bkStats) {
         if (!dom.dashboardBookingStrip || !bkStats) return;
-        const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('en-US')}`;
         dom.dashboardBookingStrip.innerHTML = `
             <div class="strip-label">
                 ${iconSvg('wallet')}
-                <span>Booking Revenue &amp; Balances (Demo)</span>
+                <span>Bookings Overview (Live API)</span>
             </div>
             <div class="strip-metrics">
                 <button type="button" class="strip-pill" data-strip-nav="bookings">
-                    <strong>${fmt(bkStats.activeRevenue)}</strong>
-                    <span>Total Revenue</span>
+                    <strong>${bkStats.total || 0}</strong>
+                    <span>Total</span>
                 </button>
                 <button type="button" class="strip-pill" data-strip-nav="bookings">
-                    <strong>${fmt(bkStats.collected)}</strong>
-                    <span>Collected</span>
+                    <strong>${bkStats.confirmed || 0}</strong>
+                    <span>Confirmed</span>
                 </button>
                 <button type="button" class="strip-pill strip-pill-gold" data-strip-nav="bookings">
-                    <strong>${fmt(bkStats.outstanding)}</strong>
-                    <span>Outstanding</span>
+                    <strong>${bkStats.pending || 0}</strong>
+                    <span>Pending</span>
                 </button>
                 <button type="button" class="strip-pill" data-strip-nav="bookings">
-                    <strong>${bkStats.cancelled}</strong>
+                    <strong>${bkStats.cancelled || 0}</strong>
                     <span>Cancelled</span>
                 </button>
             </div>
@@ -1448,9 +1474,6 @@
 
         renderBookingFinanceStrip(bkStats);
         renderBookings();
-        if (window.ReportsModule && typeof window.ReportsModule.refresh === 'function') {
-            window.ReportsModule.refresh();
-        }
     }
 
     function syncUserCounts(userStats) {
@@ -1487,10 +1510,17 @@
         }
     }
 
-    function showLoginScreen() {
+    function showLoginScreen(expiredMsg) {
         if (dom.appShell) dom.appShell.hidden = true;
         if (dom.loginScreen) dom.loginScreen.hidden = false;
-        if (dom.loginErrorBox) dom.loginErrorBox.hidden = true;
+        if (dom.loginErrorBox) {
+            if (expiredMsg) {
+                dom.loginErrorBox.textContent = expiredMsg;
+                dom.loginErrorBox.hidden = false;
+            } else {
+                dom.loginErrorBox.hidden = true;
+            }
+        }
         if (dom.loginPasswordInput) dom.loginPasswordInput.value = '';
     }
 
@@ -1498,58 +1528,69 @@
         if (dom.loginScreen) dom.loginScreen.hidden = true;
         if (dom.appShell) dom.appShell.hidden = false;
         renderWelcomeMeta();
-        if (window.UsersModule) syncUserCounts(window.UsersModule.getStats());
+        renderSidebar();
 
+        const auth = window.AuthModule;
+        if (auth && auth.hasPermission('manage_destinations', user) && window.DestinationsModule) {
+            window.DestinationsModule.refresh().catch(() => {});
+        }
+        if (auth && auth.hasPermission('manage_packages', user) && window.TourPackagesModule) {
+            window.TourPackagesModule.refresh().catch(() => {});
+        }
+        if (auth && auth.hasPermission('manage_guides', user) && window.TourGuidesModule) {
+            window.TourGuidesModule.refresh().catch(() => {});
+        }
+        if (auth && (auth.hasPermission('manage_schedules', user) || auth.hasPermission('view_assigned_schedules', user)) && window.TourSchedulesModule) {
+            window.TourSchedulesModule.refresh().catch(() => {});
+        }
+        if (auth && auth.hasPermission('manage_bookings', user) && window.BookingsModule) {
+            window.BookingsModule.refresh().catch(() => {});
+        }
+        if (auth && auth.hasPermission('view_financials', user) && window.PaymentsModule) {
+            window.PaymentsModule.refresh().catch(() => {});
+        }
+        if (auth && auth.hasPermission('manage_users', user) && window.UsersModule) {
+            window.UsersModule.refresh().catch(() => {});
+        }
+
+        if (auth && auth.hasPermission('manage_bookings', user)) {
+            loadDashboardSummary().catch(() => {});
+        }
         const rawHash = window.location.hash.replace(/^#/, '');
-        const target = rawHash || window.AuthModule.getDefaultView(user);
+        const target = rawHash || (auth ? auth.getDefaultView(user) : 'dashboard');
         navigateTo(target, Boolean(rawHash));
     }
 
     function bindAuthEvents() {
         if (dom.loginForm) {
-            dom.loginForm.addEventListener('submit', (e) => {
+            dom.loginForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
                 if (!window.AuthModule) return;
-                const res = window.AuthModule.login(
-                    dom.loginEmailInput.value,
-                    dom.loginPasswordInput.value
-                );
-                if (!res.ok) {
-                    dom.loginErrorBox.textContent = res.error;
-                    dom.loginErrorBox.hidden = false;
-                    return;
+                const submitBtn = document.getElementById('loginSubmitBtn');
+                if (window.ApiClient) window.ApiClient.setButtonLoading(submitBtn, true, 'Signing in...');
+                try {
+                    const res = await window.AuthModule.login(
+                        dom.loginEmailInput.value,
+                        dom.loginPasswordInput.value
+                    );
+                    if (!res.ok) {
+                        dom.loginErrorBox.textContent = res.error;
+                        dom.loginErrorBox.hidden = false;
+                        return;
+                    }
+                    dom.loginErrorBox.hidden = true;
+                    enterAuthenticatedApp(res.user);
+                    showToast('Welcome Back', `Signed in as ${res.user.fullName} (${res.user.role}).`);
+                } finally {
+                    if (window.ApiClient) window.ApiClient.setButtonLoading(submitBtn, false);
                 }
-                dom.loginErrorBox.hidden = true;
-                enterAuthenticatedApp(res.user);
-                showToast('Welcome Back', `Signed in as ${res.user.fullName} (${res.user.role}).`);
             });
         }
-
-        document.querySelectorAll('[data-demo-email]').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                dom.loginEmailInput.value = btn.getAttribute('data-demo-email');
-                dom.loginPasswordInput.value = 'Demo@2026';
-                dom.loginErrorBox.hidden = true;
-                dom.loginEmailInput.focus();
-            });
-        });
 
         if (dom.accessDeniedView) {
             dom.accessDeniedView.addEventListener('click', (e) => {
                 const btn = e.target.closest('[data-denied-home]');
                 if (btn) navigateTo(btn.getAttribute('data-denied-home'));
-            });
-        }
-
-        if (dom.guideDashboardView) {
-            dom.guideDashboardView.addEventListener('change', (e) => {
-                const sel = e.target.closest('[data-guide-tour-status]');
-                if (!sel || !window.TourSchedulesModule) return;
-                const schedId = sel.getAttribute('data-guide-tour-status');
-                if (typeof window.TourSchedulesModule.updateStatus === 'function') {
-                    window.TourSchedulesModule.updateStatus(schedId, sel.value);
-                    renderGuideDashboard(window.AuthModule.getCurrentUser());
-                }
             });
         }
 
@@ -1615,6 +1656,20 @@
                 onDataChange: syncBookingCounts
             });
         }
+        if (window.PaymentsModule) {
+            window.PaymentsModule.init({
+                showToast,
+                onDataChange(payStats) {
+                    const navItem = data.navigation
+                        .flatMap((g) => g.items)
+                        .find((i) => i.id === 'payments');
+                    if (navItem && payStats) {
+                        navItem.badge = String(payStats.total || 0);
+                        renderSidebar();
+                    }
+                }
+            });
+        }
         if (window.UsersModule) {
             window.UsersModule.init({
                 showToast,
@@ -1637,7 +1692,9 @@
         }
         if (dom.dashboardBookingStrip) {
             dom.dashboardBookingStrip.addEventListener('click', (e) => {
-                if (e.target.closest('[data-strip-nav="bookings"]')) {
+                if (e.target.closest('[data-strip-nav="payments"]')) {
+                    navigateTo('payments');
+                } else if (e.target.closest('[data-strip-nav="bookings"]')) {
                     navigateTo('bookings');
                 }
             });
@@ -1652,10 +1709,22 @@
         bindEvents();
         bindAuthEvents();
 
-        /* Gate entry behind demo authentication session */
-        const activeUser = window.AuthModule ? window.AuthModule.getCurrentUser() : null;
-        if (activeUser) {
-            enterAuthenticatedApp(activeUser);
+        if (window.ApiClient) {
+            window.ApiClient.onUnauthorized(() => {
+                if (window.AuthModule) window.AuthModule.clearInMemoryState();
+                showLoginScreen('Your session has expired. Please sign in again.');
+            });
+        }
+
+        /* Restore real server-side PHP session (no localStorage fallback) */
+        if (window.AuthModule && typeof window.AuthModule.bootstrap === 'function') {
+            window.AuthModule.bootstrap().then((result) => {
+                if (result.ok && result.user) {
+                    enterAuthenticatedApp(result.user);
+                } else {
+                    showLoginScreen(result.networkError ? result.error : '');
+                }
+            });
         } else {
             showLoginScreen();
         }

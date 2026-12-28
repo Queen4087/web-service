@@ -1,27 +1,39 @@
 /* ==========================================================================
-   GROUP 5 ETHIOPIA JOURNEYS — TOURIST PORTAL CONTROLLER (MILESTONE 7)
-   Vanilla JavaScript | Shares localStorage directly with Admin Dashboard
+   GROUP 5 ETHIOPIA JOURNEYS — TOURIST PORTAL CONTROLLER (MILESTONE 22B)
+   100% API-backed via /api/v1/public/*, /api/v1/tourist/auth/*, and
+   /api/v1/tourist/bookings*. ZERO localStorage business-data fallback.
+   Only theme preference (`g5-tourist-theme`) uses localStorage.
    ========================================================================== */
 
 (function () {
     'use strict';
 
-    const store = window.TouristDataStore;
-    const engine = window.TouristBookingEngine;
-    if (!store || !engine) return;
+    const api = window.ApiClient;
+    const auth = window.TouristAuthModule;
+    const bookingApi = window.TouristBookingApi;
+    if (!api || !auth || !bookingApi) return;
+
+    const THEME_KEY = 'g5-tourist-theme';
 
     const state = {
+        destinations: [],
+        regions: [],
+        packages: [],
+        schedules: [],
+        myBookings: [],
         searchQuery: '',
         regionFilter: 'all',
-        activeModalId: null,
-        lastBookingRef: '',
-        lastBookingEmail: ''
+        pendingCancelId: null,
+        pendingScheduleId: null
     };
+
+    const esc = api.escapeHtml;
 
     const dom = {
         mainNav: document.getElementById('mainNav'),
         mobileMenuBtn: document.getElementById('mobileMenuBtn'),
         themeToggleBtn: document.getElementById('themeToggleBtn'),
+        headerAccountBtn: document.getElementById('headerAccountBtn'),
         headerBookBtn: document.getElementById('headerBookBtn'),
         heroSearchForm: document.getElementById('heroSearchForm'),
         heroSearchInput: document.getElementById('heroSearchInput'),
@@ -35,597 +47,710 @@
         destinationsGrid: document.getElementById('touristDestinationsGrid'),
         packagesGrid: document.getElementById('touristPackagesGrid'),
         schedulesList: document.getElementById('touristSchedulesList'),
-        lookupForm: document.getElementById('bookingLookupForm'),
-        lookupRefInput: document.getElementById('lookupRefInput'),
-        lookupEmailInput: document.getElementById('lookupEmailInput'),
-        lookupFeedback: document.getElementById('lookupFeedback'),
-        lookupResult: document.getElementById('lookupResultContainer'),
+        myBookingsContainer: document.getElementById('myBookingsContainer'),
+        myBookingsTools: document.getElementById('myBookingsTools'),
+        refreshMyBookingsBtn: document.getElementById('refreshMyBookingsBtn'),
         pkgModal: document.getElementById('pkgDetailsModal'),
-        pkgDetailsImg: document.getElementById('pkgDetailsImg'),
-        pkgDetailsDuration: document.getElementById('pkgDetailsDuration'),
-        pkgDetailsPrice: document.getElementById('pkgDetailsPrice'),
-        pkgDetailsTitle: document.getElementById('pkgDetailsTitle'),
-        pkgDetailsCapacity: document.getElementById('pkgDetailsCapacity'),
-        pkgDetailsDestInline: document.getElementById('pkgDetailsDestInline'),
-        pkgDetailsDesc: document.getElementById('pkgDetailsDesc'),
-        pkgDetailsItinerary: document.getElementById('pkgDetailsItinerary'),
-        pkgDetailsDepartures: document.getElementById('pkgDetailsDepartures'),
         reserveModal: document.getElementById('reservationModal'),
         reserveForm: document.getElementById('reservationForm'),
         reserveConfirm: document.getElementById('reservationConfirm'),
-        reserveTitle: document.getElementById('reserveModalTitle'),
         resScheduleSelect: document.getElementById('resScheduleSelect'),
         resTourSummary: document.getElementById('resTourSummary'),
         resSumPkg: document.getElementById('resSumPkg'),
         resSumMeta: document.getElementById('resSumMeta'),
         resSumSeats: document.getElementById('resSumSeats'),
-        resNameInput: document.getElementById('resNameInput'),
-        resEmailInput: document.getElementById('resEmailInput'),
-        resPhoneInput: document.getElementById('resPhoneInput'),
+        resAccountName: document.getElementById('resAccountName'),
+        resAccountEmail: document.getElementById('resAccountEmail'),
         resParticipantsInput: document.getElementById('resParticipantsInput'),
         resNotesInput: document.getElementById('resNotesInput'),
         resTotalDisplay: document.getElementById('resTotalDisplay'),
+        resGlobalError: document.getElementById('resGlobalError'),
+        resSubmitBtn: document.getElementById('resSubmitBtn'),
         confRef: document.getElementById('confRef'),
         confDetails: document.getElementById('confDetails'),
         confViewLookupBtn: document.getElementById('confViewLookupBtn'),
+        authModal: document.getElementById('touristAuthModal'),
+        loginForm: document.getElementById('touristLoginForm'),
+        registerForm: document.getElementById('touristRegisterForm'),
+        profileModal: document.getElementById('touristProfileModal'),
+        profileForm: document.getElementById('touristProfileForm'),
+        passwordForm: document.getElementById('touristPasswordForm'),
+        detailModal: document.getElementById('touristBookingDetailModal'),
+        cancelModal: document.getElementById('touristCancelModal'),
+        cancelConfirmBtn: document.getElementById('tCancelConfirmBtn'),
         toastRegion: document.getElementById('toastRegion')
     };
 
-    /* ----------------------------------------------------------------------
-       Helpers
-       ---------------------------------------------------------------------- */
-    function escapeHtml(val) {
-        return String(val)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
+    function resolveImg(path) {
+        const raw = String(path || '').trim();
+        if (!raw) return '../assets/images/lalibela.jpg';
+        if (/^(https?:|\/|\.\.\/)/i.test(raw)) return raw;
+        return '../' + raw;
     }
 
     function fmtMoney(n) {
-        return `$${Math.round(Number(n) || 0).toLocaleString('en-US')}`;
+        return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
     function fmtDate(iso) {
         if (!iso) return '—';
-        const parts = String(iso).split('-').map(Number);
-        if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
-        return new Intl.DateTimeFormat('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric'
-        }).format(new Date(parts[0], parts[1] - 1, parts[2]));
+        const d = new Date(String(iso).length === 10 ? iso + 'T00:00:00' : iso);
+        return Number.isNaN(d.getTime()) ? String(iso) : new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(d);
     }
 
     function showToast(title, message) {
         const el = document.createElement('div');
         el.className = 'toast';
         el.setAttribute('role', 'status');
-        el.innerHTML = `<strong>${escapeHtml(title)}</strong><span>${escapeHtml(message)}</span>`;
+        el.innerHTML = `<strong>${esc(title)}</strong><span>${esc(message)}</span>`;
         dom.toastRegion.appendChild(el);
-        window.setTimeout(() => el.remove(), 4200);
+        window.setTimeout(() => el.remove(), 4500);
     }
 
-    /* ----------------------------------------------------------------------
-       Render Sections from Shared localStorage
-       ---------------------------------------------------------------------- */
-    function renderHeroStats() {
-        const activeDests = store.getDestinations().filter((d) => d.status === 'Active').length;
-        const activePkgs = store.getPackages().filter((p) => p.status !== 'Inactive').length;
-        const openSchedules = store.getEnrichedSchedules().filter((s) => s.isBookable).length;
-        const activeGuides = store.getGuides().filter((g) => g.status === 'Active').length;
-
-        dom.heroDestCount.textContent = String(activeDests);
-        dom.heroPkgCount.textContent = String(activePkgs);
-        dom.heroOpenCount.textContent = String(openSchedules);
-        dom.heroGuideCount.textContent = String(activeGuides);
+    function renderLoading(msg) {
+        return `<div class="t-api-state" role="status"><span class="t-spinner" aria-hidden="true"></span><span>${esc(msg || 'Loading...')}</span></div>`;
     }
 
-    function populateRegionFilter() {
-        const regions = Array.from(
-            new Set(
-                store.getDestinations()
-                    .filter((d) => d.status === 'Active')
-                    .map((d) => d.region)
-                    .filter(Boolean)
-            )
-        ).sort((a, b) => a.localeCompare(b));
+    function renderError(msg, retryAction) {
+        const btn = retryAction ? `<button type="button" class="btn btn-secondary btn-sm" data-retry="${esc(retryAction)}">Retry</button>` : '';
+        return `<div class="t-api-state is-error" role="alert"><strong>Could not load data</strong><p style="margin:0;">${esc(msg)}</p>${btn}</div>`;
+    }
 
-        if (state.regionFilter !== 'all' && !regions.includes(state.regionFilter)) {
-            state.regionFilter = 'all';
+    function openModal(el) { if (el) el.hidden = false; }
+    function closeModal(el) { if (el) el.hidden = true; }
+
+    function updateAccountUi() {
+        const t = auth.getCurrentTourist();
+        if (dom.headerAccountBtn) {
+            dom.headerAccountBtn.textContent = t ? t.full_name.split(/\s+/)[0] : 'Sign In';
+            dom.headerAccountBtn.title = t ? `Signed in as ${t.email}` : 'Sign in or create a tourist account';
         }
-        dom.destRegionSelect.innerHTML =
-            '<option value="all">All Regions</option>' +
-            regions.map((r) => `<option value="${escapeHtml(r)}"${state.regionFilter === r ? ' selected' : ''}>${escapeHtml(r)}</option>`).join('');
+        if (dom.myBookingsTools) {
+            dom.myBookingsTools.hidden = !t;
+        }
+    }
+
+    function updateHeroStats() {
+        dom.heroDestCount.textContent = String(state.destinations.length);
+        dom.heroPkgCount.textContent = String(state.packages.length);
+        dom.heroOpenCount.textContent = String(state.schedules.length);
+        const uniqueGuides = new Set(state.schedules.map((s) => s.guide && s.guide.full_name).filter(Boolean)).size;
+        dom.heroGuideCount.textContent = String(uniqueGuides);
+    }
+
+    function renderRegionFilter() {
+        dom.destRegionSelect.innerHTML = '<option value="all">All Regions</option>' +
+            state.regions.map((r) => `<option value="${esc(r)}"${state.regionFilter === r ? ' selected' : ''}>${esc(r)}</option>`).join('');
     }
 
     function renderDestinations() {
-        const q = state.searchQuery.trim().toLowerCase();
-        const items = store.getDestinations().filter((d) => {
-            if (d.status !== 'Active') return false;
-            if (state.regionFilter !== 'all' && d.region !== state.regionFilter) return false;
-            if (!q) return true;
-            return (
-                d.name.toLowerCase().includes(q) ||
-                d.city.toLowerCase().includes(q) ||
-                d.region.toLowerCase().includes(q) ||
-                d.shortDescription.toLowerCase().includes(q)
-            );
-        });
-
-        dom.clearSearchBtn.hidden = !q && state.regionFilter === 'all';
-        if (q) {
+        dom.clearSearchBtn.hidden = !state.searchQuery && state.regionFilter === 'all';
+        if (state.searchQuery) {
             dom.searchActiveNotice.hidden = false;
-            dom.searchActiveNotice.textContent = `Showing catalog results matching "${state.searchQuery.trim()}" across destinations, packages, and departures.`;
+            dom.searchActiveNotice.textContent = `Showing catalog results matching "${state.searchQuery}".`;
         } else {
             dom.searchActiveNotice.hidden = true;
         }
-
-        if (!items.length) {
-            dom.destinationsGrid.innerHTML = '<div class="empty-box">No active destinations match your current search or region filter.</div>';
+        if (!state.destinations.length) {
+            dom.destinationsGrid.innerHTML = '<div class="t-api-state"><strong>No destinations found</strong><p style="margin:0;">Try clearing your search or choosing another region.</p></div>';
             return;
         }
-
-        dom.destinationsGrid.innerHTML = items
-            .map(
-                (d) => `
-                    <article class="dest-card">
-                        <div class="dest-media">
-                            <img src="${escapeHtml(store.resolveAssetPath(d.image))}" alt="${escapeHtml(d.alt || d.name)}" loading="lazy">
-                            <span class="dest-region-tag">${escapeHtml(d.region)}</span>
-                        </div>
-                        <div class="dest-body">
-                            <span class="dest-loc">${escapeHtml(d.city)}</span>
-                            <h3>${escapeHtml(d.name)}</h3>
-                            <p>${escapeHtml(d.shortDescription)}</p>
-                            <button type="button" class="dest-action" data-explore-dest="${escapeHtml(d.name)}">Explore tours &rarr;</button>
-                        </div>
-                    </article>
-                `
-            )
-            .join('');
+        dom.destinationsGrid.innerHTML = state.destinations.map((d) => `
+            <article class="dest-card">
+                <div class="dest-card-img">
+                    <img src="${esc(resolveImg(d.image_path))}" alt="${esc(d.image_alt || d.name)}" loading="lazy">
+                    <span class="dest-region-pill">${esc(d.region)}</span>
+                </div>
+                <div class="dest-card-body">
+                    <h3>${esc(d.name)}</h3>
+                    <span class="dest-city">${esc(d.city)} &middot; ${d.package_count} package${d.package_count === 1 ? '' : 's'}</span>
+                    <p>${esc(d.short_description)}</p>
+                </div>
+            </article>
+        `).join('');
     }
 
     function renderPackages() {
-        const q = state.searchQuery.trim().toLowerCase();
-        const items = store.getPackages().filter((p) => {
-            if (p.status === 'Inactive') return false;
-            if (!q) return true;
-            const dests = store.resolveDestinations(p.destinationIds);
-            return (
-                p.name.toLowerCase().includes(q) ||
-                p.shortDescription.toLowerCase().includes(q) ||
-                dests.some((d) => d.name.toLowerCase().includes(q))
-            );
-        });
-
-        if (!items.length) {
-            dom.packagesGrid.innerHTML = '<div class="empty-box">No tour packages match your search query.</div>';
+        if (!state.packages.length) {
+            dom.packagesGrid.innerHTML = '<div class="t-api-state"><strong>No active packages found</strong><p style="margin:0;">Try another search term or check back soon.</p></div>';
             return;
         }
-
-        dom.packagesGrid.innerHTML = items
-            .map((p) => {
-                const dests = store.resolveDestinations(p.destinationIds);
-                const chips = dests
-                    .map((d) => `<span class="chip">${escapeHtml(d.name)}</span>`)
-                    .join('');
-                return `
-                    <article class="pkg-card">
-                        <div class="pkg-media">
-                            <img src="${escapeHtml(store.resolveAssetPath(p.coverImage))}" alt="${escapeHtml(p.name)}" loading="lazy">
-                            <span class="pkg-duration">${p.durationDays} Day${p.durationDays === 1 ? '' : 's'}</span>
+        dom.packagesGrid.innerHTML = state.packages.map((p) => {
+            const destNames = (p.destinations || []).map((d) => d.name).join(' · ') || 'Ethiopia';
+            return `
+                <article class="pkg-card">
+                    <div class="pkg-card-img">
+                        <img src="${esc(resolveImg(p.cover_image))}" alt="${esc(p.name)}" loading="lazy">
+                        <span class="chip-light">${p.duration_days} Days</span>
+                        <span class="chip-gold">${fmtMoney(p.price)}</span>
+                    </div>
+                    <div class="pkg-card-body">
+                        <span class="pkg-dests">${esc(destNames)}</span>
+                        <h3>${esc(p.name)}</h3>
+                        <p>${esc(p.short_description)}</p>
+                        <div class="pkg-card-foot">
+                            <span class="pkg-cap">Up to ${p.max_participants} travelers</span>
+                            <button type="button" class="btn btn-secondary btn-sm" data-open-pkg="${esc(p.id)}">View Details</button>
                         </div>
-                        <div class="pkg-content">
-                            <div class="chips-row">${chips}</div>
-                            <h3>${escapeHtml(p.name)}</h3>
-                            <p>${escapeHtml(p.shortDescription)}</p>
-                            <div class="pkg-footer">
-                                <div class="pkg-price-box">
-                                    <small>From (demo) &middot; Max ${p.maxParticipants}</small>
-                                    <strong>${escapeHtml(fmtMoney(p.price))}</strong>
-                                </div>
-                                <button type="button" class="btn btn-secondary btn-sm" data-view-pkg="${escapeHtml(p.id)}">View Details</button>
-                            </div>
-                        </div>
-                    </article>
-                `;
-            })
-            .join('');
+                    </div>
+                </article>
+            `;
+        }).join('');
     }
 
     function renderSchedules() {
-        const q = state.searchQuery.trim().toLowerCase();
-        /* Never list Cancelled or Completed schedules as bookable departures */
-        const visible = store.getEnrichedSchedules().filter((s) => {
-            if (!s.isStatusBookable || !s.package) return false;
-            if (!q) return true;
-            return (
-                s.id.toLowerCase().includes(q) ||
-                s.package.name.toLowerCase().includes(q) ||
-                s.destinations.some((d) => d.name.toLowerCase().includes(q)) ||
-                (s.guide && s.guide.fullName.toLowerCase().includes(q))
-            );
-        });
-
-        if (!visible.length) {
-            dom.schedulesList.innerHTML = '<div class="empty-box">No upcoming or ongoing departures match your search right now.</div>';
+        if (!state.schedules.length) {
+            dom.schedulesList.innerHTML = '<div class="t-api-state"><strong>No upcoming open departures</strong><p style="margin:0;">All current departures are either full, ongoing, or completed. Check back soon.</p></div>';
             return;
         }
-
-        dom.schedulesList.innerHTML = visible
-            .map((s) => {
-                const day = s.departureDate.slice(8, 10) || '--';
-                const mon = fmtDate(s.departureDate).split(' ')[0] || '';
-                const destNames = s.destinations.map((d) => d.name).join(', ') || 'Ethiopia';
-                const badgeClass = s.availableSpaces === 0 ? 'is-full' : (s.status === 'Ongoing' ? 'is-ongoing' : '');
-                const badgeLabel = s.availableSpaces === 0
-                    ? 'Fully Booked'
-                    : `${s.availableSpaces} seat${s.availableSpaces === 1 ? '' : 's'} left · ${s.status}`;
-                return `
-                    <article class="departure-row">
-                        <div class="date-tile" aria-hidden="true">
-                            <strong>${escapeHtml(day)}</strong>
-                            <span>${escapeHtml(mon)}</span>
-                        </div>
-                        <div class="dep-main">
-                            <h3>${escapeHtml(s.package.name)}</h3>
-                            <p class="dep-sub">${escapeHtml(destNames)} &middot; ${escapeHtml(s.id)}</p>
-                            <span class="seats-badge ${badgeClass}">${escapeHtml(badgeLabel)}</span>
-                        </div>
-                        <div class="dep-meta">
-                            <span><strong>${escapeHtml(fmtDate(s.departureDate))}</strong> &rarr; ${escapeHtml(fmtDate(s.returnDate))}</span>
-                            <span>Guide: ${escapeHtml(s.guide ? s.guide.fullName : 'Assigned locally')}</span>
-                        </div>
-                        <div class="dep-price">
-                            <strong>${escapeHtml(fmtMoney(s.package.price))}</strong>
-                            <span>per guest (demo)</span>
-                        </div>
-                        <button
-                            type="button"
-                            class="btn btn-primary btn-sm"
-                            data-reserve-schedule="${escapeHtml(s.id)}"
-                            ${s.isBookable ? '' : 'disabled'}
-                        >
-                            ${s.isBookable ? 'Reserve Seat' : 'Full'}
-                        </button>
-                    </article>
-                `;
-            })
-            .join('');
+        dom.schedulesList.innerHTML = state.schedules.map((s) => `
+            <article class="departure-row">
+                <div class="departure-date">
+                    <strong>${fmtDate(s.departure_date)}</strong>
+                    <span>to ${fmtDate(s.return_date)}</span>
+                </div>
+                <div class="departure-main">
+                    <h3>${esc(s.package && s.package.name || s.package_id)}</h3>
+                    <span class="departure-meta">Guide: ${esc(s.guide && s.guide.full_name || 'TBA')} &middot; ${s.package ? s.package.duration_days + ' days' : ''}</span>
+                </div>
+                <div class="departure-price">
+                    <strong>${fmtMoney(s.package && s.package.price || 0)}</strong>
+                    <span class="seats-badge">${s.available_spaces} space${s.available_spaces === 1 ? '' : 's'} left</span>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" data-book-schedule="${esc(s.id)}">Book Now</button>
+            </article>
+        `).join('');
     }
 
-    function renderAll() {
-        renderHeroStats();
-        populateRegionFilter();
-        renderDestinations();
-        renderPackages();
-        renderSchedules();
+    async function loadPublicCatalog() {
+        dom.destinationsGrid.innerHTML = renderLoading('Loading destinations...');
+        dom.packagesGrid.innerHTML = renderLoading('Loading tour packages...');
+        dom.schedulesList.innerHTML = renderLoading('Loading available departures...');
+
+        const destQuery = { per_page: 50, search: state.searchQuery };
+        if (state.regionFilter !== 'all') destQuery.region = state.regionFilter;
+
+        const [dRes, pRes, sRes] = await Promise.allSettled([
+            api.get('/public/destinations', destQuery, { skipAuthRedirect: true }),
+            api.get('/public/packages', { per_page: 50, search: state.searchQuery }, { skipAuthRedirect: true }),
+            api.get('/public/schedules', { per_page: 50, search: state.searchQuery }, { skipAuthRedirect: true })
+        ]);
+
+        if (dRes.status === 'fulfilled') {
+            state.destinations = (dRes.value.data && dRes.value.data.items) || [];
+            if (Array.isArray(dRes.value.data && dRes.value.data.regions)) {
+                state.regions = dRes.value.data.regions;
+            }
+            renderRegionFilter();
+            renderDestinations();
+        } else {
+            dom.destinationsGrid.innerHTML = renderError(api.firstErrorMessage(dRes.reason), 'catalog');
+        }
+
+        if (pRes.status === 'fulfilled') {
+            state.packages = (pRes.value.data && pRes.value.data.items) || [];
+            renderPackages();
+        } else {
+            dom.packagesGrid.innerHTML = renderError(api.firstErrorMessage(pRes.reason), 'catalog');
+        }
+
+        if (sRes.status === 'fulfilled') {
+            state.schedules = (sRes.value.data && sRes.value.data.items) || [];
+            renderSchedules();
+        } else {
+            dom.schedulesList.innerHTML = renderError(api.firstErrorMessage(sRes.reason), 'catalog');
+        }
+
+        updateHeroStats();
     }
 
-    /* ----------------------------------------------------------------------
-       Modals
-       ---------------------------------------------------------------------- */
-    function openModal(el) {
-        if (!el) return;
-        state.activeModalId = el.id;
-        el.hidden = false;
-        document.body.classList.add('modal-open');
-    }
-
-    function closeModal(id) {
-        const el = document.getElementById(id);
-        if (!el) return;
-        el.hidden = true;
-        if (state.activeModalId === id) state.activeModalId = null;
-        if (!state.activeModalId) document.body.classList.remove('modal-open');
-    }
-
-    function openPackageDetails(pkgId) {
-        const pkg = store.resolvePackage(pkgId);
-        if (!pkg) return;
-
-        const dests = store.resolveDestinations(pkg.destinationIds);
-        dom.pkgDetailsImg.src = store.resolveAssetPath(pkg.coverImage);
-        dom.pkgDetailsImg.alt = pkg.name;
-        dom.pkgDetailsDuration.textContent = `${pkg.durationDays} Day${pkg.durationDays === 1 ? '' : 's'}`;
-        dom.pkgDetailsPrice.textContent = `${fmtMoney(pkg.price)} (Demo)`;
-        dom.pkgDetailsTitle.textContent = pkg.name;
-        dom.pkgDetailsCapacity.textContent = `${pkg.maxParticipants} guests max`;
-        dom.pkgDetailsDestInline.textContent = dests.map((d) => d.name).join(', ') || '—';
-        dom.pkgDetailsDesc.textContent = pkg.fullDescription || pkg.shortDescription;
-
-        const itin = Array.isArray(pkg.itinerary) ? pkg.itinerary : [];
-        dom.pkgDetailsItinerary.innerHTML = itin.length
-            ? itin.map((day, i) => `
+    async function openPackageDetails(pkgId) {
+        try {
+            const res = await api.get(`/public/packages/${encodeURIComponent(pkgId)}`, null, { skipAuthRedirect: true });
+            const pkg = res.data.package;
+            document.getElementById('pkgDetailsImg').src = resolveImg(pkg.cover_image);
+            document.getElementById('pkgDetailsDuration').textContent = `${pkg.duration_days} Days`;
+            document.getElementById('pkgDetailsPrice').textContent = fmtMoney(pkg.price);
+            document.getElementById('pkgDetailsTitle').textContent = pkg.name;
+            document.getElementById('pkgDetailsCapacity').textContent = `${pkg.max_participants} max`;
+            document.getElementById('pkgDetailsDestInline').textContent = (pkg.destinations || []).map((d) => d.name).join(', ') || '—';
+            document.getElementById('pkgDetailsDesc').textContent = pkg.full_description;
+            document.getElementById('pkgDetailsItinerary').innerHTML = (pkg.itineraries || []).map((it) => `
                 <div class="timeline-item">
-                    <span class="timeline-day">Day ${day.dayNumber || i + 1}</span>
+                    <span class="timeline-day">Day ${it.day_number}</span>
                     <div>
-                        <strong>${escapeHtml(day.title)}</strong>
-                        <p>${escapeHtml(day.description)}</p>
+                        <strong>${esc(it.title)}</strong>
+                        ${it.destination ? `<span class="timeline-dest">${esc(it.destination.name)}</span>` : ''}
+                        <p>${esc(it.description)}</p>
                     </div>
                 </div>
-            `).join('')
-            : '<p class="detail-prose">Detailed itinerary coming soon.</p>';
+            `).join('') || '<p>Itinerary details coming soon.</p>';
 
-        const matchingSchedules = store.getEnrichedSchedules().filter(
-            (s) => s.packageId === pkg.id && s.isStatusBookable
-        );
-        dom.pkgDetailsDepartures.innerHTML = matchingSchedules.length
-            ? matchingSchedules.map((s) => `
-                <div class="timeline-item">
-                    <span class="timeline-day">${escapeHtml(s.status)}</span>
-                    <div class="dep-inline-footer">
-                        <div>
-                            <strong>${escapeHtml(fmtDate(s.departureDate))} &rarr; ${escapeHtml(fmtDate(s.returnDate))}</strong>
-                            <p>${s.availableSpaces} seat${s.availableSpaces === 1 ? '' : 's'} left &middot; ${escapeHtml(s.id)}</p>
-                        </div>
-                        <button type="button" class="btn btn-primary btn-sm" data-modal-reserve="${escapeHtml(s.id)}" ${s.isBookable ? '' : 'disabled'}>
-                            ${s.isBookable ? 'Reserve' : 'Full'}
-                        </button>
+            const scheds = pkg.available_schedules || [];
+            document.getElementById('pkgDetailsDepartures').innerHTML = scheds.length
+                ? scheds.map((s) => `
+                    <div class="departure-row" style="margin-bottom:8px;">
+                        <div class="departure-date"><strong>${fmtDate(s.departure_date)}</strong><span>to ${fmtDate(s.return_date)}</span></div>
+                        <div class="departure-main"><span class="seats-badge">${s.available_spaces} spaces left</span></div>
+                        <button type="button" class="btn btn-primary btn-sm" data-book-schedule="${esc(s.id)}">Book</button>
                     </div>
-                </div>
-            `).join('')
-            : '<p class="detail-prose">No open scheduled departures for this package right now.</p>';
-
-        openModal(dom.pkgModal);
-    }
-
-    function populateReservationSelect(preselectId) {
-        const bookable = store.getEnrichedSchedules().filter((s) => s.isBookable);
-        if (!bookable.length) {
-            dom.resScheduleSelect.innerHTML = '<option value="">No open departures available</option>';
-            return;
+                `).join('')
+                : '<p style="color:var(--text-muted);">No upcoming open departures for this package right now.</p>';
+            openModal(dom.pkgModal);
+        } catch (err) {
+            showToast('Unavailable', api.firstErrorMessage(err, 'Could not load package details.'));
         }
-        dom.resScheduleSelect.innerHTML =
-            '<option value="">Select an available departure...</option>' +
-            bookable
-                .map(
-                    (s) =>
-                        `<option value="${escapeHtml(s.id)}"${s.id === preselectId ? ' selected' : ''}>${escapeHtml(s.package.name)} — ${escapeHtml(fmtDate(s.departureDate))} (${s.availableSpaces} left · ${escapeHtml(fmtMoney(s.package.price))})</option>`
-                )
-                .join('');
     }
 
-    function clearFormErrors() {
-        ['scheduleId', 'customerName', 'email', 'phone', 'participants'].forEach((k) => {
-            const el = document.getElementById(`err-${k}`);
-            if (el) el.textContent = '';
+    function openAuthModal(tab) {
+        const isReg = tab === 'register';
+        dom.loginForm.hidden = isReg;
+        dom.registerForm.hidden = !isReg;
+        dom.authModal.querySelectorAll('[data-auth-tab]').forEach((b) => {
+            b.classList.toggle('active', b.dataset.authTab === (isReg ? 'register' : 'login'));
         });
-        dom.reserveForm.querySelectorAll('.is-invalid').forEach((i) => i.classList.remove('is-invalid'));
+        document.getElementById('tLoginError').hidden = true;
+        document.getElementById('tRegError').hidden = true;
+        openModal(dom.authModal);
     }
 
-    function updateReservationSummary() {
-        const schedId = dom.resScheduleSelect.value;
-        const count = Math.max(0, Number(dom.resParticipantsInput.value) || 0);
-        if (!schedId) {
-            dom.resTourSummary.hidden = true;
-            dom.resTotalDisplay.textContent = '$0';
-            return;
-        }
-        const s = store.getEnrichedSchedules().find((x) => x.id === schedId);
-        if (!s || !s.package) return;
+    function openProfileModal(tab) {
+        const t = auth.getCurrentTourist();
+        if (!t) { openAuthModal('login'); return; }
+        document.getElementById('tProfName').value = t.full_name || '';
+        document.getElementById('tProfEmail').value = t.email || '';
+        document.getElementById('tProfPhone').value = t.phone || '';
+        document.getElementById('tProfError').hidden = true;
+        document.getElementById('tPassError').hidden = true;
+        const isPw = tab === 'password';
+        dom.profileForm.hidden = isPw;
+        dom.passwordForm.hidden = !isPw;
+        dom.profileModal.querySelectorAll('[data-profile-tab]').forEach((b) => {
+            b.classList.toggle('active', b.dataset.profileTab === (isPw ? 'password' : 'details'));
+        });
+        openModal(dom.profileModal);
+    }
 
-        dom.resTourSummary.hidden = false;
-        dom.resSumPkg.textContent = s.package.name;
-        dom.resSumMeta.textContent = `${fmtDate(s.departureDate)} → ${fmtDate(s.returnDate)} · Guide: ${s.guide ? s.guide.fullName : 'TBA'} · ${fmtMoney(s.package.price)}/guest`;
-        dom.resSumSeats.textContent = `${s.availableSpaces} space${s.availableSpaces === 1 ? '' : 's'} available`;
-        dom.resSumSeats.className = `seats-badge${s.availableSpaces === 0 ? ' is-full' : ''}`;
-        dom.resTotalDisplay.textContent = fmtMoney((Number(s.package.price) || 0) * count);
+    function updateReservationPreview() {
+        const s = state.schedules.find((item) => item.id === dom.resScheduleSelect.value);
+        const pax = Math.max(1, Number(dom.resParticipantsInput.value || 1));
+        if (s && s.package) {
+            dom.resTourSummary.hidden = false;
+            dom.resSumPkg.textContent = s.package.name;
+            dom.resSumMeta.textContent = `${fmtDate(s.departure_date)} – ${fmtDate(s.return_date)} · ${fmtMoney(s.package.price)} / person`;
+            dom.resSumSeats.textContent = `${s.available_spaces} left`;
+            dom.resTotalDisplay.textContent = `${fmtMoney(s.package.price * pax)} (est.)`;
+        } else {
+            dom.resTourSummary.hidden = true;
+            dom.resTotalDisplay.textContent = '$0.00';
+        }
     }
 
     function openReservationModal(scheduleId) {
-        dom.reserveForm.reset();
-        clearFormErrors();
+        const t = auth.getCurrentTourist();
+        if (!t) {
+            state.pendingScheduleId = scheduleId || null;
+            showToast('Sign in required', 'Please sign in or create a traveler account to reserve a tour.');
+            openAuthModal('login');
+            return;
+        }
+        closeModal(dom.pkgModal);
         dom.reserveForm.hidden = false;
         dom.reserveConfirm.hidden = true;
-        dom.reserveTitle.textContent = 'Reserve Your Place';
+        dom.resGlobalError.hidden = true;
+        ['err-scheduleId', 'err-participants', 'err-notes'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = '';
+        });
+        dom.resAccountName.textContent = t.full_name;
+        dom.resAccountEmail.textContent = t.email;
         dom.resParticipantsInput.value = '1';
-        populateReservationSelect(scheduleId || '');
-        updateReservationSummary();
+        dom.resNotesInput.value = '';
+        dom.resScheduleSelect.innerHTML = '<option value="">Choose an available departure...</option>' +
+            state.schedules.map((s) => `<option value="${esc(s.id)}"${s.id === scheduleId ? ' selected' : ''}>${esc(s.package.name)} — ${fmtDate(s.departure_date)} (${s.available_spaces} left · ${fmtMoney(s.package.price)})</option>`).join('');
+        updateReservationPreview();
         openModal(dom.reserveModal);
-        (scheduleId ? dom.resNameInput : dom.resScheduleSelect).focus();
     }
 
-    function handleReservationSubmit(e) {
-        e.preventDefault();
-        clearFormErrors();
-
-        const result = engine.createReservation({
-            scheduleId: dom.resScheduleSelect.value,
-            customerName: dom.resNameInput.value,
-            email: dom.resEmailInput.value,
-            phone: dom.resPhoneInput.value,
-            participants: dom.resParticipantsInput.value,
-            notes: dom.resNotesInput.value
-        });
-
-        if (!result.ok) {
-            Object.entries(result.errors).forEach(([field, msg]) => {
-                const errEl = document.getElementById(`err-${field}`);
-                if (errEl) errEl.textContent = msg;
-            });
+    async function loadMyBookings() {
+        const t = auth.getCurrentTourist();
+        if (!t) {
+            dom.myBookingsContainer.innerHTML = `
+                <div class="tb-auth-callout">
+                    <div>
+                        <strong style="font-size:1.1rem;">Sign in to manage your bookings</strong>
+                        <p>Access your private reservation history, payment summaries, and pre-departure cancellations securely.</p>
+                    </div>
+                    <div class="tb-actions">
+                        <button type="button" class="btn btn-secondary" data-open-auth="register">Create Account</button>
+                        <button type="button" class="btn btn-primary" data-open-auth="login">Sign In</button>
+                    </div>
+                </div>
+            `;
             return;
         }
 
-        const { booking, schedule } = result;
-        state.lastBookingRef = booking.id;
-        state.lastBookingEmail = booking.email;
-
-        dom.reserveForm.hidden = true;
-        dom.reserveConfirm.hidden = false;
-        dom.reserveTitle.textContent = 'Reservation Confirmed (Demo)';
-        dom.confRef.textContent = booking.id;
-        dom.confDetails.innerHTML = `
-            <div class="result-box"><span>Tour Package</span><strong>${escapeHtml(schedule.package.name)}</strong></div>
-            <div class="result-box"><span>Departure</span><strong>${escapeHtml(fmtDate(schedule.departureDate))}</strong></div>
-            <div class="result-box"><span>Participants</span><strong>${booking.participants} guest${booking.participants === 1 ? '' : 's'}</strong></div>
-            <div class="result-box"><span>Estimated Total</span><strong>${escapeHtml(fmtMoney(booking.totalAmount))}</strong></div>
-            <div class="result-box"><span>Booking Status</span><strong>${escapeHtml(booking.bookingStatus)}</strong></div>
-            <div class="result-box"><span>Payment Status</span><strong>${escapeHtml(booking.paymentStatus)}</strong></div>
-        `;
-
-        renderAll();
-        showToast('Reservation Created', `Reference ${booking.id} saved and schedule seats updated.`);
-    }
-
-    /* ----------------------------------------------------------------------
-       My Bookings Private Lookup
-       ---------------------------------------------------------------------- */
-    function handleLookupSubmit(e) {
-        e.preventDefault();
-        dom.lookupFeedback.hidden = true;
-        dom.lookupResult.hidden = true;
-
-        const res = engine.lookupBooking(dom.lookupRefInput.value, dom.lookupEmailInput.value);
-        if (!res.ok) {
-            dom.lookupFeedback.textContent = res.error;
-            dom.lookupFeedback.hidden = false;
-            return;
+        dom.myBookingsContainer.innerHTML = renderLoading('Loading your bookings...');
+        try {
+            const res = await bookingApi.listBookings({ page: 1, per_page: 50, sort: 'created_at', order: 'desc' });
+            state.myBookings = res.items || [];
+            if (!state.myBookings.length) {
+                dom.myBookingsContainer.innerHTML = '<div class="t-api-state"><strong>No bookings yet</strong><p style="margin:0;">Choose an upcoming departure above to make your first reservation.</p></div>';
+                return;
+            }
+            dom.myBookingsContainer.innerHTML = `<div class="tourist-bookings-grid">${state.myBookings.map((b) => {
+                const statusCls = b.booking_status === 'Cancelled' ? 'tb-status-cancelled' : (b.booking_status === 'Confirmed' ? 'tb-status-confirmed' : 'tb-status-pending');
+                return `
+                    <article class="tb-card">
+                        <div class="tb-card-head">
+                            <div>
+                                <span style="font-size:0.75rem;color:var(--text-muted);">${esc(b.id)}</span>
+                                <h3 style="margin:2px 0 0;font-size:1.05rem;">${esc(b.package && b.package.name || b.schedule_id)}</h3>
+                            </div>
+                            <span class="tb-status-pill ${statusCls}">${esc(b.booking_status)}</span>
+                        </div>
+                        <div class="tb-card-meta">
+                            <div><span>Departure</span><strong>${fmtDate(b.schedule && b.schedule.departure_date)}</strong></div>
+                            <div><span>Return</span><strong>${fmtDate(b.schedule && b.schedule.return_date)}</strong></div>
+                            <div><span>Participants</span><strong>${b.participants}</strong></div>
+                            <div><span>Total (${esc(b.payment_status)})</span><strong>${fmtMoney(b.total_amount)}</strong></div>
+                        </div>
+                        <div class="tb-actions">
+                            <button type="button" class="btn btn-secondary btn-sm" data-view-booking="${esc(b.id)}">View Details</button>
+                            ${b.can_cancel ? `<button type="button" class="btn btn-danger btn-sm" data-cancel-booking="${esc(b.id)}">Cancel</button>` : ''}
+                        </div>
+                    </article>
+                `;
+            }).join('')}</div>`;
+        } catch (err) {
+            dom.myBookingsContainer.innerHTML = renderError(api.firstErrorMessage(err), 'bookings');
         }
-
-        const b = res.booking;
-        const s = res.schedule;
-        const pkgName = s && s.package ? s.package.name : 'Tour Package Unavailable';
-        const dates = s ? `${fmtDate(s.departureDate)} → ${fmtDate(s.returnDate)}` : '—';
-        const guide = s && s.guide ? s.guide.fullName : 'Assigned locally';
-
-        dom.lookupResult.innerHTML = `
-            <div class="badge-row">
-                <span class="chip">${escapeHtml(b.id)}</span>
-                <span class="seats-badge ${b.bookingStatus === 'Cancelled' ? 'is-full' : (b.bookingStatus === 'Pending' ? 'is-ongoing' : '')}">${escapeHtml(b.bookingStatus)}</span>
-                <span class="demo-pill">Payment: ${escapeHtml(b.paymentStatus)}</span>
-            </div>
-            <h3 class="lookup-result-title">${escapeHtml(pkgName)}</h3>
-            <p class="detail-prose">Reserved for <strong>${escapeHtml(b.customerName)}</strong> &middot; Booked on ${escapeHtml(fmtDate(b.bookingDate))}</p>
-            <div class="lookup-result-grid">
-                <div class="result-box"><span>Dates</span><strong>${escapeHtml(dates)}</strong></div>
-                <div class="result-box"><span>Participants</span><strong>${b.participants} guest${b.participants === 1 ? '' : 's'}</strong></div>
-                <div class="result-box"><span>Guide</span><strong>${escapeHtml(guide)}</strong></div>
-                <div class="result-box"><span>Total / Balance</span><strong>${escapeHtml(fmtMoney(b.totalAmount))} / ${escapeHtml(fmtMoney(b.outstandingBalance))}</strong></div>
-            </div>
-        `;
-        dom.lookupResult.hidden = false;
     }
 
-    /* ----------------------------------------------------------------------
-       Event Wiring
-       ---------------------------------------------------------------------- */
+    async function openBookingDetails(id) {
+        try {
+            const b = await bookingApi.getBooking(id);
+            const ps = b.payment_summary || {};
+            document.getElementById('tbdRef').textContent = b.id;
+            document.getElementById('tbdTitle').textContent = (b.package && b.package.name) || 'Reservation';
+            document.getElementById('tbdBody').innerHTML = `
+                <div class="tb-card-meta" style="margin-bottom:16px;">
+                    <div><span>Booking Status</span><strong>${esc(b.booking_status)}</strong></div>
+                    <div><span>Payment Status</span><strong>${esc(b.payment_status)}</strong></div>
+                    <div><span>Departure</span><strong>${fmtDate(b.schedule && b.schedule.departure_date)}</strong></div>
+                    <div><span>Return</span><strong>${fmtDate(b.schedule && b.schedule.return_date)}</strong></div>
+                    <div><span>Participants</span><strong>${b.participants}</strong></div>
+                    <div><span>Unit Price</span><strong>${fmtMoney(b.unit_price)}</strong></div>
+                    <div><span>Total Amount</span><strong>${fmtMoney(b.total_amount)}</strong></div>
+                    <div><span>Net Collected</span><strong>${fmtMoney(ps.net_collected)}</strong></div>
+                    <div><span>Total Refunded</span><strong>${fmtMoney(ps.total_refunded)}</strong></div>
+                    <div><span>Outstanding</span><strong>${fmtMoney(ps.outstanding_balance)}</strong></div>
+                </div>
+                ${b.notes ? `<p style="font-size:0.88rem;color:var(--text-muted);"><strong>Notes:</strong> ${esc(b.notes)}</p>` : ''}
+                <div class="modal-footer">
+                    ${b.can_cancel ? `<button type="button" class="btn btn-danger" data-cancel-booking="${esc(b.id)}">Cancel Booking</button>` : ''}
+                    <button type="button" class="btn btn-secondary" data-close-modal="touristBookingDetailModal">Close</button>
+                </div>
+            `;
+            openModal(dom.detailModal);
+        } catch (err) {
+            showToast('Unavailable', api.firstErrorMessage(err, 'Could not load booking details.'));
+        }
+    }
+
+    function openCancelConfirm(id) {
+        state.pendingCancelId = id;
+        closeModal(dom.detailModal);
+        document.getElementById('tCancelMessage').textContent = `Are you sure you want to cancel booking ${id}?`;
+        openModal(dom.cancelModal);
+    }
+
     function bindEvents() {
-        dom.themeToggleBtn.addEventListener('click', () => {
-            const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-            document.documentElement.setAttribute('data-theme', next);
-            try { localStorage.setItem('g5-tourist-theme', next); } catch (err) {}
+        if (dom.themeToggleBtn) {
+            dom.themeToggleBtn.addEventListener('click', () => {
+                const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+                document.documentElement.setAttribute('data-theme', next);
+                try { localStorage.setItem(THEME_KEY, next); } catch (err) { /* ignore */ }
+            });
+        }
+        if (dom.mobileMenuBtn && dom.mainNav) {
+            dom.mobileMenuBtn.addEventListener('click', () => {
+                const open = dom.mainNav.classList.toggle('open');
+                dom.mobileMenuBtn.setAttribute('aria-expanded', String(open));
+            });
+        }
+        if (dom.headerAccountBtn) {
+            dom.headerAccountBtn.addEventListener('click', () => auth.isAuthenticated() ? openProfileModal('details') : openAuthModal('login'));
+        }
+        if (dom.headerBookBtn) {
+            dom.headerBookBtn.addEventListener('click', () => openReservationModal(null));
+        }
+        if (dom.heroSearchForm) {
+            dom.heroSearchForm.addEventListener('submit', (ev) => {
+                ev.preventDefault();
+                state.searchQuery = dom.heroSearchInput.value.trim();
+                loadPublicCatalog();
+                document.getElementById('destinations')?.scrollIntoView({ behavior: 'smooth' });
+            });
+        }
+        if (dom.destRegionSelect) {
+            dom.destRegionSelect.addEventListener('change', () => {
+                state.regionFilter = dom.destRegionSelect.value;
+                loadPublicCatalog();
+            });
+        }
+        if (dom.clearSearchBtn) {
+            dom.clearSearchBtn.addEventListener('click', () => {
+                state.searchQuery = '';
+                state.regionFilter = 'all';
+                dom.heroSearchInput.value = '';
+                loadPublicCatalog();
+            });
+        }
+        if (dom.refreshMyBookingsBtn) {
+            dom.refreshMyBookingsBtn.addEventListener('click', loadMyBookings);
+        }
+        if (dom.resScheduleSelect) dom.resScheduleSelect.addEventListener('change', updateReservationPreview);
+        if (dom.resParticipantsInput) dom.resParticipantsInput.addEventListener('input', updateReservationPreview);
+
+        if (dom.reserveForm) {
+            dom.reserveForm.addEventListener('submit', async (ev) => {
+                ev.preventDefault();
+                dom.resGlobalError.hidden = true;
+                ['err-scheduleId', 'err-participants', 'err-notes'].forEach((id) => {
+                    const el = document.getElementById(id);
+                    if (el) el.textContent = '';
+                });
+                api.setButtonLoading(dom.resSubmitBtn, true, 'Submitting...');
+                try {
+                    const booking = await bookingApi.createBooking({
+                        schedule_id: dom.resScheduleSelect.value,
+                        participants: Number(dom.resParticipantsInput.value),
+                        notes: dom.resNotesInput.value
+                    });
+                    dom.reserveForm.hidden = true;
+                    dom.reserveConfirm.hidden = false;
+                    dom.confRef.textContent = booking.id;
+                    dom.confDetails.innerHTML = `
+                        <p><strong>${esc(booking.package && booking.package.name || booking.schedule_id)}</strong></p>
+                        <p>${fmtDate(booking.schedule && booking.schedule.departure_date)} – ${fmtDate(booking.schedule && booking.schedule.return_date)} &middot; ${booking.participants} traveler${booking.participants === 1 ? '' : 's'}</p>
+                        <p>Server-verified total: <strong>${fmtMoney(booking.total_amount)}</strong> (${esc(booking.booking_status)} / ${esc(booking.payment_status)})</p>
+                    `;
+                    showToast('Booking created', `Reference ${booking.id} saved.`);
+                    await Promise.all([loadPublicCatalog(), loadMyBookings()]);
+                } catch (err) {
+                    api.applyServerFieldErrors(err, {
+                        schedule_id: 'err-scheduleId',
+                        participants: 'err-participants',
+                        notes: 'err-notes'
+                    });
+                    dom.resGlobalError.textContent = api.firstErrorMessage(err);
+                    dom.resGlobalError.hidden = false;
+                } finally {
+                    api.setButtonLoading(dom.resSubmitBtn, false);
+                }
+            });
+        }
+
+        if (dom.confViewLookupBtn) {
+            dom.confViewLookupBtn.addEventListener('click', () => {
+                closeModal(dom.reserveModal);
+                document.getElementById('my-bookings')?.scrollIntoView({ behavior: 'smooth' });
+            });
+        }
+
+        // Auth modal tabs & forms
+        dom.authModal.querySelectorAll('[data-auth-tab]').forEach((btn) => {
+            btn.addEventListener('click', () => openAuthModal(btn.dataset.authTab));
+        });
+        dom.profileModal.querySelectorAll('[data-profile-tab]').forEach((btn) => {
+            btn.addEventListener('click', () => openProfileModal(btn.dataset.profileTab));
         });
 
-        dom.mobileMenuBtn.addEventListener('click', () => {
-            const open = dom.mainNav.classList.toggle('open');
-            dom.mobileMenuBtn.setAttribute('aria-expanded', String(open));
-        });
-
-        dom.mainNav.addEventListener('click', (e) => {
-            if (e.target.tagName === 'A') {
-                dom.mainNav.classList.remove('open');
-                dom.mobileMenuBtn.setAttribute('aria-expanded', 'false');
+        dom.loginForm.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const errBox = document.getElementById('tLoginError');
+            errBox.hidden = true;
+            const btn = document.getElementById('tLoginSubmitBtn');
+            api.setButtonLoading(btn, true, 'Signing in...');
+            try {
+                const t = await auth.login(document.getElementById('tLoginEmail').value, document.getElementById('tLoginPassword').value);
+                closeModal(dom.authModal);
+                updateAccountUi();
+                showToast('Welcome back', `Signed in as ${t.full_name}.`);
+                await loadMyBookings();
+                if (state.pendingScheduleId) {
+                    const sid = state.pendingScheduleId;
+                    state.pendingScheduleId = null;
+                    openReservationModal(sid);
+                }
+            } catch (err) {
+                errBox.textContent = api.firstErrorMessage(err, 'Invalid email or password.');
+                errBox.hidden = false;
+            } finally {
+                api.setButtonLoading(btn, false);
             }
         });
 
-        dom.headerBookBtn.addEventListener('click', () => openReservationModal(''));
-
-        dom.heroSearchForm.addEventListener('submit', (e) => {
-            e.preventDefault();
-            state.searchQuery = dom.heroSearchInput.value;
-            renderDestinations();
-            renderPackages();
-            renderSchedules();
-            document.getElementById('destinations').scrollIntoView({ behavior: 'smooth' });
-        });
-
-        dom.destRegionSelect.addEventListener('change', (e) => {
-            state.regionFilter = e.target.value;
-            renderDestinations();
-        });
-
-        dom.clearSearchBtn.addEventListener('click', () => {
-            state.searchQuery = '';
-            state.regionFilter = 'all';
-            dom.heroSearchInput.value = '';
-            renderDestinations();
-            renderPackages();
-            renderSchedules();
-        });
-
-        dom.destinationsGrid.addEventListener('click', (e) => {
-            const btn = e.target.closest('[data-explore-dest]');
-            if (!btn) return;
-            state.searchQuery = btn.getAttribute('data-explore-dest');
-            dom.heroSearchInput.value = state.searchQuery;
-            renderDestinations();
-            renderPackages();
-            renderSchedules();
-            document.getElementById('upcoming').scrollIntoView({ behavior: 'smooth' });
-        });
-
-        dom.packagesGrid.addEventListener('click', (e) => {
-            const btn = e.target.closest('[data-view-pkg]');
-            if (btn) openPackageDetails(btn.getAttribute('data-view-pkg'));
-        });
-
-        dom.schedulesList.addEventListener('click', (e) => {
-            const btn = e.target.closest('[data-reserve-schedule]');
-            if (btn && !btn.disabled) openReservationModal(btn.getAttribute('data-reserve-schedule'));
-        });
-
-        dom.pkgDetailsDepartures.addEventListener('click', (e) => {
-            const btn = e.target.closest('[data-modal-reserve]');
-            if (!btn || btn.disabled) return;
-            closeModal('pkgDetailsModal');
-            openReservationModal(btn.getAttribute('data-modal-reserve'));
-        });
-
-        dom.resScheduleSelect.addEventListener('change', () => {
-            clearFormErrors();
-            updateReservationSummary();
-        });
-        dom.resParticipantsInput.addEventListener('input', updateReservationSummary);
-        dom.reserveForm.addEventListener('submit', handleReservationSubmit);
-        dom.lookupForm.addEventListener('submit', handleLookupSubmit);
-
-        dom.confViewLookupBtn.addEventListener('click', () => {
-            closeModal('reservationModal');
-            dom.lookupRefInput.value = state.lastBookingRef;
-            dom.lookupEmailInput.value = state.lastBookingEmail;
-            dom.lookupForm.dispatchEvent(new Event('submit', { cancelable: true }));
-            document.getElementById('my-bookings').scrollIntoView({ behavior: 'smooth' });
-        });
-
-        document.querySelectorAll('[data-close-modal]').forEach((btn) => {
-            btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close-modal')));
-        });
-
-        [dom.pkgModal, dom.reserveModal].forEach((m) => {
-            m.addEventListener('click', (e) => {
-                if (e.target === m) closeModal(m.id);
+        dom.registerForm.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const errBox = document.getElementById('tRegError');
+            errBox.hidden = true;
+            ['full_name', 'email', 'phone', 'password', 'password_confirmation'].forEach((k) => {
+                const el = document.getElementById('tRegErr-' + k);
+                if (el) el.textContent = '';
             });
+            const btn = document.getElementById('tRegSubmitBtn');
+            api.setButtonLoading(btn, true, 'Creating...');
+            try {
+                const payload = {
+                    full_name: document.getElementById('tRegName').value.trim(),
+                    email: document.getElementById('tRegEmail').value.trim(),
+                    password: document.getElementById('tRegPassword').value,
+                    password_confirmation: document.getElementById('tRegPasswordConfirm').value
+                };
+                const phone = document.getElementById('tRegPhone').value.trim();
+                if (phone) payload.phone = phone;
+                await auth.register(payload);
+                await auth.login(payload.email, payload.password);
+                closeModal(dom.authModal);
+                updateAccountUi();
+                showToast('Account created', 'You are now signed in.');
+                await loadMyBookings();
+                if (state.pendingScheduleId) {
+                    const sid = state.pendingScheduleId;
+                    state.pendingScheduleId = null;
+                    openReservationModal(sid);
+                }
+            } catch (err) {
+                api.applyServerFieldErrors(err, {
+                    full_name: 'tRegErr-full_name',
+                    email: 'tRegErr-email',
+                    phone: 'tRegErr-phone',
+                    password: 'tRegErr-password',
+                    password_confirmation: 'tRegErr-password_confirmation'
+                });
+                errBox.textContent = api.firstErrorMessage(err);
+                errBox.hidden = false;
+            } finally {
+                api.setButtonLoading(btn, false);
+            }
         });
 
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && state.activeModalId) closeModal(state.activeModalId);
+        dom.profileForm.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const errBox = document.getElementById('tProfError');
+            errBox.hidden = true;
+            const btn = document.getElementById('tProfSaveBtn');
+            api.setButtonLoading(btn, true, 'Saving...');
+            try {
+                await auth.updateProfile({
+                    full_name: document.getElementById('tProfName').value.trim(),
+                    email: document.getElementById('tProfEmail').value.trim(),
+                    phone: document.getElementById('tProfPhone').value.trim() || null
+                });
+                updateAccountUi();
+                closeModal(dom.profileModal);
+                showToast('Profile updated', 'Your details were saved.');
+            } catch (err) {
+                errBox.textContent = api.firstErrorMessage(err);
+                errBox.hidden = false;
+            } finally {
+                api.setButtonLoading(btn, false);
+            }
         });
 
-        /* Cross-tab sync when Admin Dashboard modifies shared localStorage */
-        window.addEventListener('storage', (e) => {
-            if (e.key && e.key.startsWith('g5-')) {
-                renderAll();
+        dom.passwordForm.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const errBox = document.getElementById('tPassError');
+            errBox.hidden = true;
+            const btn = document.getElementById('tPassSaveBtn');
+            api.setButtonLoading(btn, true, 'Updating...');
+            try {
+                await auth.changePassword({
+                    current_password: document.getElementById('tCurPass').value,
+                    new_password: document.getElementById('tNewPass').value,
+                    new_password_confirmation: document.getElementById('tNewPassConfirm').value
+                });
+                closeModal(dom.profileModal);
+                dom.passwordForm.reset();
+                updateAccountUi();
+                await loadMyBookings();
+                showToast('Password changed', 'Please sign in again with your new password.');
+                openAuthModal('login');
+            } catch (err) {
+                errBox.textContent = api.firstErrorMessage(err);
+                errBox.hidden = false;
+            } finally {
+                api.setButtonLoading(btn, false);
+            }
+        });
+
+        document.getElementById('touristLogoutBtn').addEventListener('click', async () => {
+            await auth.logout();
+            closeModal(dom.profileModal);
+            updateAccountUi();
+            await loadMyBookings();
+            showToast('Signed out', 'Your tourist session has been ended.');
+        });
+
+        dom.cancelConfirmBtn.addEventListener('click', async () => {
+            if (!state.pendingCancelId) return;
+            api.setButtonLoading(dom.cancelConfirmBtn, true, 'Cancelling...');
+            try {
+                await bookingApi.cancelBooking(state.pendingCancelId);
+                closeModal(dom.cancelModal);
+                showToast('Booking cancelled', `Booking ${state.pendingCancelId} was cancelled and seats released.`);
+                state.pendingCancelId = null;
+                await Promise.all([loadPublicCatalog(), loadMyBookings()]);
+            } catch (err) {
+                closeModal(dom.cancelModal);
+                showToast('Cancellation blocked', api.firstErrorMessage(err));
+            } finally {
+                api.setButtonLoading(dom.cancelConfirmBtn, false);
+            }
+        });
+
+        document.addEventListener('click', (ev) => {
+            const closeBtn = ev.target.closest('[data-close-modal]');
+            if (closeBtn) {
+                closeModal(document.getElementById(closeBtn.dataset.closeModal));
+                return;
+            }
+            const pkgBtn = ev.target.closest('[data-open-pkg]');
+            if (pkgBtn) { openPackageDetails(pkgBtn.dataset.openPkg); return; }
+            const bookBtn = ev.target.closest('[data-book-schedule]');
+            if (bookBtn) { openReservationModal(bookBtn.dataset.bookSchedule); return; }
+            const authBtn = ev.target.closest('[data-open-auth]');
+            if (authBtn) { openAuthModal(authBtn.dataset.openAuth); return; }
+            const viewBtn = ev.target.closest('[data-view-booking]');
+            if (viewBtn) { openBookingDetails(viewBtn.dataset.viewBooking); return; }
+            const cancelBtn = ev.target.closest('[data-cancel-booking]');
+            if (cancelBtn) { openCancelConfirm(cancelBtn.dataset.cancelBooking); return; }
+            const retryBtn = ev.target.closest('[data-retry]');
+            if (retryBtn) {
+                if (retryBtn.dataset.retry === 'bookings') loadMyBookings();
+                else loadPublicCatalog();
             }
         });
     }
 
-    function init() {
-        store.ensureSeeded();
-        renderAll();
+    async function init() {
+        api.onUnauthorized(() => {
+            auth.clearInMemoryState();
+            updateAccountUi();
+            loadMyBookings();
+            openAuthModal('login');
+            showToast('Session expired', 'Please sign in again to continue.');
+        });
         bindEvents();
+        await Promise.all([
+            loadPublicCatalog(),
+            auth.bootstrap().then(() => {
+                updateAccountUi();
+                return loadMyBookings();
+            })
+        ]);
     }
 
     if (document.readyState === 'loading') {

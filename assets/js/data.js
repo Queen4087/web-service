@@ -68,16 +68,17 @@ window.TOUR_DATA = {
         {
             group: 'Tour Operations',
             items: [
-                { id: 'destinations', label: 'Destinations', icon: 'destinations', badge: '8' },
-                { id: 'packages', label: 'Tour Packages', icon: 'packages', badge: '4' },
-                { id: 'guides', label: 'Tour Guides', icon: 'guides', badge: '6' },
-                { id: 'schedules', label: 'Tour Schedules', icon: 'schedules', badge: '4' }
+                { id: 'destinations', label: 'Destinations', icon: 'destinations', badge: '0' },
+                { id: 'packages', label: 'Tour Packages', icon: 'packages', badge: '0' },
+                { id: 'guides', label: 'Tour Guides', icon: 'guides', badge: '0' },
+                { id: 'schedules', label: 'Tour Schedules', icon: 'schedules', badge: '0' }
             ]
         },
         {
             group: 'Reservations',
             items: [
-                { id: 'bookings', label: 'Bookings', icon: 'bookings', badge: '9' },
+                { id: 'bookings', label: 'Bookings', icon: 'bookings', badge: '0' },
+                { id: 'payments', label: 'Payments', icon: 'creditCard', badge: '0' },
                 { id: 'participants', label: 'Participants', icon: 'participants' },
                 { id: 'reports', label: 'Reports & Analytics', icon: 'barChart' }
             ]
@@ -85,7 +86,7 @@ window.TOUR_DATA = {
         {
             group: 'Administration',
             items: [
-                { id: 'users', label: 'User Management', icon: 'users', badge: '4' },
+                { id: 'users', label: 'User Management', icon: 'users', badge: '0' },
                 { id: 'settings', label: 'Settings', icon: 'settings' }
             ]
         }

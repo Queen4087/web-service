@@ -5300,3 +5300,122 @@ textarea.form-textarea-sm {
         margin-bottom: 18px;
     }
 }
+
+/* ==========================================================================
+   MILESTONE 22A — API LOADING / ERROR / PAGINATION / PAYMENTS HELPERS
+   Uses existing design tokens so light and dark themes stay consistent.
+   ========================================================================== */
+.api-state-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.65rem;
+    padding: 2.25rem 1.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg, 14px);
+    background: var(--surface);
+    color: var(--text-secondary);
+    text-align: center;
+}
+
+.api-state-card.api-error {
+    border-color: rgba(180, 35, 24, 0.35);
+    color: var(--text-primary);
+}
+
+.api-state-card.api-error p {
+    margin: 0;
+    color: var(--text-secondary);
+    max-width: 520px;
+}
+
+.api-spinner {
+    width: 24px;
+    height: 24px;
+    border: 2.5px solid var(--border);
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    animation: g5-spin 0.7s linear infinite;
+}
+
+@keyframes g5-spin {
+    to { transform: rotate(360deg); }
+}
+
+.api-pagination-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-top: 1rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md, 10px);
+    background: var(--surface);
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+}
+
+.api-pagination-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.sidebar-badge-api {
+    font-size: 0.72rem;
+}
+
+.pay-inline-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 0.9rem;
+}
+
+.pay-type-refund {
+    color: #b42318;
+    font-weight: 600;
+}
+
+.pay-type-payment {
+    color: var(--primary);
+    font-weight: 600;
+}
+
+[data-theme="dark"] .pay-type-refund {
+    color: #f97066;
+}
+
+.api-status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--surface-alt, var(--surface));
+    color: var(--text-secondary);
+}
+
+.api-status-chip.is-live {
+    color: var(--primary);
+    border-color: rgba(15, 76, 58, 0.3);
+}
+
+.btn-link-subtle {
+    background: none;
+    border: none;
+    color: var(--primary);
+    cursor: pointer;
+    font: inherit;
+    padding: 0;
+    text-decoration: underline;
+}
+
+.modal-sm {
+    max-width: 440px;
+}

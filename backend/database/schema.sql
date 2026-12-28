@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS `users` (
     `password_hash` VARCHAR(255) NOT NULL,
     `role` ENUM('Admin', 'Manager', 'Tour Guide') NOT NULL DEFAULT 'Tour Guide',
     `status` ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
+    `session_version` INT UNSIGNED NOT NULL DEFAULT 1,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT `pk_users` PRIMARY KEY (`id`),
@@ -175,12 +176,54 @@ CREATE TABLE IF NOT EXISTS `tour_schedules` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------------------------
--- 8. Bookings (Customer reservations linked to scheduled tours)
+-- 8. Tourists (Separate customer accounts — isolated from staff `users`)
+-- `session_version` enables immediate cross-device revocation on password change.
+-- Created before `bookings` so `bookings.tourist_id` FK resolves cleanly.
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `tourists` (
+    `id` VARCHAR(64) NOT NULL,
+    `full_name` VARCHAR(120) NOT NULL,
+    `email` VARCHAR(191) NOT NULL,
+    `phone` VARCHAR(40) NULL,
+    `password_hash` VARCHAR(255) NOT NULL,
+    `status` ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
+    `session_version` INT UNSIGNED NOT NULL DEFAULT 1,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT `pk_tourists` PRIMARY KEY (`id`),
+    CONSTRAINT `uq_tourists_email` UNIQUE (`email`),
+    INDEX `idx_tourists_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- 11. Login Attempts (Fixed-window counter for staff & tourist rate limiting)
+-- Stores SHA-256 email hashes (or '__IP__' sentinel for IP-wide counters).
+-- Zero plaintext email addresses or passwords are ever stored here.
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `login_attempts` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `scope` ENUM('staff', 'tourist') NOT NULL,
+    `ip_address` VARCHAR(45) NOT NULL,
+    `email_hash` VARCHAR(64) NOT NULL,
+    `attempts` SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+    `window_started_at` DATETIME NOT NULL,
+    `window_expires_at` DATETIME NOT NULL,
+    `locked_until` DATETIME NULL,
+    CONSTRAINT `pk_login_attempts` PRIMARY KEY (`id`),
+    CONSTRAINT `uq_login_attempts_key` UNIQUE (`scope`, `ip_address`, `email_hash`),
+    INDEX `idx_login_attempts_expires` (`window_expires_at`),
+    INDEX `idx_login_attempts_locked` (`locked_until`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- 9. Bookings (Customer reservations linked to scheduled tours)
+-- `tourist_id` is nullable to support staff/walk-in bookings (`NULL`).
 -- Paid amounts & refunds are tracked in booking_payments for full auditability.
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `bookings` (
     `id` VARCHAR(64) NOT NULL,
     `schedule_id` VARCHAR(64) NOT NULL,
+    `tourist_id` VARCHAR(64) NULL,
     `customer_name` VARCHAR(150) NOT NULL,
     `customer_email` VARCHAR(191) NOT NULL,
     `customer_phone` VARCHAR(40) NOT NULL,
@@ -200,14 +243,18 @@ CREATE TABLE IF NOT EXISTS `bookings` (
     CONSTRAINT `fk_bookings_schedule`
         FOREIGN KEY (`schedule_id`) REFERENCES `tour_schedules` (`id`)
         ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT `fk_bookings_tourist`
+        FOREIGN KEY (`tourist_id`) REFERENCES `tourists` (`id`)
+        ON DELETE SET NULL ON UPDATE CASCADE,
     INDEX `idx_bookings_schedule_status` (`schedule_id`, `booking_status`),
+    INDEX `idx_bookings_tourist_status` (`tourist_id`, `booking_status`),
     INDEX `idx_bookings_email` (`customer_email`),
     INDEX `idx_bookings_date` (`booking_date`),
     INDEX `idx_bookings_payment_status` (`payment_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------------------------
--- 9. Booking Payments (Normalized payment & refund ledger per booking)
+-- 10. Booking Payments (Normalized payment & refund ledger per booking)
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `booking_payments` (
     `id` VARCHAR(64) NOT NULL,

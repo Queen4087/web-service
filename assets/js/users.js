@@ -1,30 +1,31 @@
 /* ==========================================================================
-   GROUP 5 TOUR MANAGEMENT — STAFF USER MANAGEMENT MODULE (MILESTONE 8)
-   Persisted in localStorage (`g5-users-v1`).
-   SECURITY NOTE: Demo prototype only — NO real passwords stored in plaintext.
-   Links Tour Guide user accounts to existing guide profiles via `guide.userId`.
+   GROUP 5 TOUR MANAGEMENT — STAFF USER MANAGEMENT (API-INTEGRATED)
+   Milestone 22A: Admin-only via `manage_users`, backed exclusively by /api/v1/users.
+   Enforces backend password strength (>=8 chars, letter + number) & confirmation.
+   Never retrieves, stores, or displays password hashes.
    ========================================================================== */
 
 (function () {
     'use strict';
 
     const data = window.TOUR_DATA;
-    const auth = window.AuthModule;
-    if (!data || !auth) return;
-
-    const STORAGE_KEY = 'g5-users-v1';
-    const VALID_ROLES = ['Admin', 'Manager', 'Tour Guide'];
-    const VALID_STATUS = ['Active', 'Inactive'];
-    const DEFAULT_DEMO_PASSPHRASE = 'Demo@2026';
+    const api = window.ApiClient;
+    if (!data || !api) return;
 
     const state = {
         records: [],
+        allRecords: [],
+        guidesLookup: [],
+        pagination: { page: 1, per_page: 10, total: 0, total_pages: 0, has_next: false, has_prev: false },
         searchQuery: '',
-        roleFilter: 'all',
-        statusFilter: 'all',
+        roleFilter: '',
+        statusFilter: '',
+        sort: 'full_name',
+        order: 'asc',
+        loading: false,
+        error: null,
         editingId: null,
-        activeModalId: null,
-        lastFocusedEl: null,
+        searchTimer: null,
         onDataChange: null,
         showToast: null,
         navigateToDashboard: null
@@ -45,44 +46,24 @@
         guideLinkGroup: document.getElementById('usrGuideLinkGroup'),
         guideLinkSelect: document.getElementById('usrGuideLinkSelect'),
         passInput: document.getElementById('usrPassInput'),
+        passConfirmInput: document.getElementById('usrPassConfirmInput'),
+        passReqTag: document.getElementById('usrPassReqTag'),
+        passConfirmReqTag: document.getElementById('usrPassConfirmReqTag'),
         passHint: document.getElementById('usrPassHint')
     };
 
-    function escapeHtml(val) {
-        return String(val)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-    }
+    const esc = api.escapeHtml;
 
     function iconSvg(name) {
-        const path = data.icons[name] || '';
-        return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+        return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${data.icons[name] || ''}</svg>`;
     }
 
     function notify(title, message) {
         if (typeof state.showToast === 'function') state.showToast(title, message);
     }
 
-    function todayIso() {
-        const d = new Date();
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    }
-
-    function fmtDate(iso) {
-        if (!iso) return '—';
-        const parts = String(iso).split('-').map(Number);
-        if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
-        return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(
-            new Date(parts[0], parts[1] - 1, parts[2])
-        );
-    }
-
-    function generateId() {
-        const suffix = Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 4);
-        return `usr-${suffix}`;
+    function canManage() {
+        return window.AuthModule ? window.AuthModule.hasPermission('manage_users') : false;
     }
 
     function roleBadgeClass(role) {
@@ -91,493 +72,454 @@
         return 'role-badge-guide';
     }
 
-    function isValidUser(item) {
-        return item && typeof item === 'object' && typeof item.id === 'string' && typeof item.email === 'string';
+    function fmtDate(val) {
+        if (!val) return '—';
+        const d = new Date(String(val).replace(' ', 'T'));
+        return Number.isNaN(d.getTime()) ? String(val).slice(0, 10) : new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(d);
     }
 
-    function normalizeUser(item) {
+    function mapFromApi(row) {
         return {
-            id: String(item.id).trim(),
-            fullName: String(item.fullName || '').trim(),
-            email: String(item.email).trim().toLowerCase(),
-            role: VALID_ROLES.includes(item.role) ? item.role : 'Tour Guide',
-            status: VALID_STATUS.includes(item.status) ? item.status : 'Active',
-            guideId: item.guideId ? String(item.guideId).trim() : null,
-            demoAuthToken: typeof item.demoAuthToken === 'string' && item.demoAuthToken
-                ? item.demoAuthToken
-                : auth.computeDemoToken(DEFAULT_DEMO_PASSPHRASE),
-            createdDate: typeof item.createdDate === 'string' && item.createdDate ? item.createdDate : todayIso()
+            id: String(row.id),
+            fullName: String(row.full_name || ''),
+            email: String(row.email || ''),
+            role: String(row.role || ''),
+            status: String(row.status || 'Active'),
+            guideId: row.guide_id || null,
+            guide: row.guide || null,
+            recordedPaymentsCount: Number(row.recorded_payments_count || 0),
+            createdDate: String(row.created_at || '').slice(0, 10)
         };
     }
 
-    function syncAllGuideLinks() {
-        if (!window.TourGuidesModule || typeof window.TourGuidesModule.linkUser !== 'function') return;
-        state.records.forEach((u) => {
-            if (u.role === 'Tour Guide' && u.guideId) {
-                window.TourGuidesModule.linkUser(u.guideId, u.id);
-            }
-        });
-    }
-
-    function loadRecords() {
-        try {
-            const raw = localStorage.getItem(STORAGE_KEY);
-            if (raw !== null) {
-                const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed) && parsed.every(isValidUser)) {
-                    state.records = parsed.map(normalizeUser);
-                    return;
-                }
-            }
-        } catch (err) {
-            /* Fall back safely */
-        }
-        state.records = (data.staffUserRecords || []).map(normalizeUser);
-        saveRecords();
-    }
-
-    function saveRecords() {
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(state.records));
-        } catch (err) {
-            notify('Storage Error', 'Could not save staff users to localStorage.');
-        }
-        if (typeof state.onDataChange === 'function') {
-            state.onDataChange(getStats());
-        }
-    }
-
     function getStats() {
-        const total = state.records.length;
-        const active = state.records.filter((u) => u.status === 'Active').length;
-        const admins = state.records.filter((u) => u.role === 'Admin').length;
-        const managers = state.records.filter((u) => u.role === 'Manager').length;
-        const guides = state.records.filter((u) => u.role === 'Tour Guide').length;
-        return { total, active, admins, managers, guides };
+        const list = state.allRecords.length ? state.allRecords : state.records;
+        return {
+            total: state.allRecords.length ? state.allRecords.length : state.pagination.total,
+            active: list.filter((u) => u.status === 'Active').length,
+            inactive: list.filter((u) => u.status === 'Inactive').length,
+            guides: list.filter((u) => u.role === 'Tour Guide').length
+        };
     }
 
-    function getFilteredRecords() {
-        const q = state.searchQuery.trim().toLowerCase();
-        return state.records.filter((u) => {
-            if (state.roleFilter !== 'all' && u.role !== state.roleFilter) return false;
-            if (state.statusFilter !== 'all' && u.status !== state.statusFilter) return false;
-            if (!q) return true;
-            return u.fullName.toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || u.id.toLowerCase().includes(q);
+    function emitChange() {
+        if (typeof state.onDataChange === 'function') state.onDataChange(getStats());
+    }
+
+    async function ensureGuidesLookup() {
+        const res = await api.get('/guides', { page: 1, per_page: 100, sort: 'full_name', order: 'asc' });
+        state.guidesLookup = (res.data && res.data.items) || [];
+        return state.guidesLookup;
+    }
+
+    async function fetchAllLookup() {
+        if (!canManage()) return [];
+        const res = await api.get('/users', { page: 1, per_page: 100, sort: 'full_name', order: 'asc' });
+        state.allRecords = ((res.data && res.data.items) || []).map(mapFromApi);
+        emitChange();
+        return state.allRecords;
+    }
+
+    async function loadList(options) {
+        if (!canManage()) {
+            state.records = [];
+            state.error = 'Forbidden: only Administrators may manage staff accounts.';
+            render();
+            return;
+        }
+        const silent = options && options.silent;
+        if (!silent) {
+            state.loading = true;
+            state.error = null;
+            render();
+        }
+        try {
+            const res = await api.get('/users', {
+                page: state.pagination.page,
+                per_page: state.pagination.per_page,
+                search: state.searchQuery,
+                role: state.roleFilter,
+                status: state.statusFilter,
+                sort: state.sort,
+                order: state.order
+            });
+            const dataObj = res.data || {};
+            state.records = (dataObj.items || []).map(mapFromApi);
+            state.pagination = dataObj.pagination || state.pagination;
+            if (!state.searchQuery && !state.roleFilter && !state.statusFilter && state.pagination.page === 1 && state.pagination.total <= 100) {
+                state.allRecords = state.records.slice();
+            } else {
+                fetchAllLookup().catch(() => { /* ignore */ });
+            }
+            state.error = null;
+        } catch (err) {
+            state.error = api.firstErrorMessage(err, 'Failed to load staff users.');
+            state.records = [];
+        } finally {
+            state.loading = false;
+            emitChange();
+            render();
+        }
+    }
+
+    function openModal(modal) { if (modal) modal.hidden = false; }
+    function closeModal(modal) { if (modal) modal.hidden = true; }
+
+    function populateGuideDropdown(selectedGuideId, editingUserId) {
+        if (!dom.guideLinkSelect) return;
+        const opts = ['<option value="">Not linked to any guide profile</option>'];
+        state.guidesLookup.forEach((g) => {
+            const linkedElsewhere = g.user_id && g.user_id !== editingUserId;
+            opts.push(
+                `<option value="${esc(g.id)}" ${g.id === selectedGuideId ? 'selected' : ''} ${linkedElsewhere ? 'disabled' : ''}>${esc(g.full_name)}${linkedElsewhere ? ' (already linked)' : ''}</option>`
+            );
+        });
+        dom.guideLinkSelect.innerHTML = opts.join('');
+    }
+
+    function syncGuideLinkVisibility() {
+        if (!dom.guideLinkGroup || !dom.roleSelect) return;
+        dom.guideLinkGroup.hidden = dom.roleSelect.value !== 'Tour Guide';
+    }
+
+    function clearFormErrors() {
+        ['usrNameError', 'usrEmailError', 'usrRoleError', 'usrPassError', 'usrPassConfirmError'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = '';
         });
     }
 
-    function buildPageShell() {
-        if (!dom.root) return;
-        dom.root.innerHTML = `
-            <header class="page-header-card">
-                <div class="page-header-copy">
-                    <nav class="inline-breadcrumb" aria-label="User Management Breadcrumb">
-                        <button type="button" class="crumb-link" data-usr-home>Dashboard</button>
-                        <span class="breadcrumb-sep" aria-hidden="true">/</span>
-                        <span class="breadcrumb-current" aria-current="page">User Management</span>
-                    </nav>
-                    <div class="page-title-row">
-                        <h1 class="welcome-title page-title">User Management</h1>
-                        <span class="count-pill" id="usrHeaderCount">0 users</span>
-                    </div>
-                    <p class="welcome-subtitle">
-                        Administer staff accounts, assign RBAC roles, activate/deactivate logins, and link Tour Guide accounts without duplicating profiles.
-                    </p>
-                </div>
-
-                <div class="page-header-actions">
-                    <button type="button" class="btn btn-primary" id="usrAddBtn">
-                        ${iconSvg('plus')}
-                        <span>Add Staff User</span>
-                    </button>
-                </div>
-            </header>
-
-            <section class="stats-grid" id="usrStatsGrid" aria-label="Staff User Statistics"></section>
-
-            <div class="prototype-strip" role="note">
-                <span class="prototype-strip-dot" aria-hidden="true"></span>
-                <p>
-                    <strong>Admin-Only Demo RBAC:</strong> Stored in <code>g5-users-v1</code> without plaintext passwords (non-cryptographic demo tokens only).
-                    Production authentication must use PHP <code>password_hash()</code> / <code>password_verify()</code>.
-                </p>
-            </div>
-
-            <section class="card dest-manager-card" aria-label="Staff Users Directory">
-                <div class="guide-toolbar">
-                    <label class="dest-search-field" for="usrSearchInput">
-                        ${iconSvg('search')}
-                        <input type="search" id="usrSearchInput" placeholder="Search by name, email, or user ID..." autocomplete="off">
-                    </label>
-
-                    <div class="dest-filters">
-                        <select id="usrRoleFilter" class="filter-select" aria-label="Filter by role">
-                            <option value="all">All Roles</option>
-                            <option value="Admin">Admin</option>
-                            <option value="Manager">Manager</option>
-                            <option value="Tour Guide">Tour Guide</option>
-                        </select>
-
-                        <select id="usrStatusFilter" class="filter-select" aria-label="Filter by status">
-                            <option value="all">All Statuses</option>
-                            <option value="Active">Active</option>
-                            <option value="Inactive">Inactive</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div id="usrTableContainer"></div>
-            </section>
-        `;
-
-        bindPageEvents();
+    async function openCreateModal() {
+        if (!canManage()) return;
+        clearFormErrors();
+        try {
+            await ensureGuidesLookup();
+        } catch (err) {
+            notify('Warning', 'Could not load guide profiles list for optional linking.');
+            state.guidesLookup = [];
+        }
+        state.editingId = null;
+        dom.form.reset();
+        dom.idInput.value = '';
+        dom.roleSelect.value = 'Manager';
+        dom.statusSelect.value = 'Active';
+        dom.roleSelect.disabled = false;
+        dom.statusSelect.disabled = false;
+        dom.passInput.required = true;
+        if (dom.passConfirmInput) dom.passConfirmInput.required = true;
+        if (dom.passReqTag) dom.passReqTag.textContent = '*';
+        if (dom.passConfirmReqTag) dom.passConfirmReqTag.textContent = '*';
+        if (dom.passHint) dom.passHint.textContent = 'Required on create: at least 8 characters with both a letter and a number.';
+        populateGuideDropdown('', null);
+        syncGuideLinkVisibility();
+        dom.formEyebrow.textContent = 'Users API (Admin Only)';
+        dom.formTitle.textContent = 'Create Staff Account';
+        dom.saveBtn.textContent = 'Create Account';
+        openModal(dom.formModal);
+        dom.nameInput.focus();
     }
 
-    function renderStatsCards() {
-        const s = getStats();
-        const countEl = document.getElementById('usrHeaderCount');
-        const gridEl = document.getElementById('usrStatsGrid');
-        if (countEl) countEl.textContent = `${s.total} staff user${s.total === 1 ? '' : 's'}`;
-        if (!gridEl) return;
+    async function openEditModal(id) {
+        if (!canManage()) return;
+        clearFormErrors();
+        try {
+            const [, usrRes] = await Promise.all([
+                ensureGuidesLookup().catch(() => []),
+                api.get(`/users/${encodeURIComponent(id)}`)
+            ]);
+            const rec = mapFromApi(usrRes.data.user);
+            const currentUser = window.AuthModule ? window.AuthModule.getCurrentUser() : null;
+            const isSelf = currentUser && currentUser.id === rec.id;
 
-        const cards = [
-            { label: 'Total Staff Users', value: s.total, note: 'Accounts in g5-users-v1', icon: 'users', accent: 'primary' },
-            { label: 'Active Accounts', value: s.active, note: `${s.total - s.active} deactivated`, icon: 'checkCircle', accent: 'gold' },
-            { label: 'Admins & Managers', value: s.admins + s.managers, note: `${s.admins} admin · ${s.managers} manager`, icon: 'userCheck', accent: 'primary' },
-            { label: 'Guide Accounts', value: s.guides, note: 'Linked via guide userId', icon: 'guides', accent: 'gold' }
-        ];
-
-        gridEl.innerHTML = cards
-            .map(
-                (c) => `
-                    <article class="stat-card${c.accent === 'gold' ? ' accent-gold' : ''}">
-                        <div class="stat-top">
-                            <span class="stat-label">${escapeHtml(c.label)}</span>
-                            <span class="stat-icon">${iconSvg(c.icon)}</span>
-                        </div>
-                        <div class="stat-value">${c.value}</div>
-                        <div class="stat-footer"><span class="stat-comparison">${escapeHtml(c.note)}</span></div>
-                    </article>
-                `
-            )
-            .join('');
+            state.editingId = rec.id;
+            dom.idInput.value = rec.id;
+            dom.nameInput.value = rec.fullName;
+            dom.emailInput.value = rec.email;
+            dom.roleSelect.value = rec.role;
+            dom.statusSelect.value = rec.status;
+            dom.roleSelect.disabled = Boolean(isSelf);
+            dom.statusSelect.disabled = Boolean(isSelf);
+            dom.passInput.value = '';
+            dom.passInput.required = false;
+            if (dom.passConfirmInput) {
+                dom.passConfirmInput.value = '';
+                dom.passConfirmInput.required = false;
+            }
+            if (dom.passReqTag) dom.passReqTag.textContent = '(Optional)';
+            if (dom.passConfirmReqTag) dom.passConfirmReqTag.textContent = '(Optional)';
+            if (dom.passHint) {
+                dom.passHint.textContent = isSelf
+                    ? 'Leave password blank to keep current password. Self role-change and self-deactivation are blocked.'
+                    : 'Leave both password fields blank to keep the existing password.';
+            }
+            populateGuideDropdown(rec.guideId || '', rec.id);
+            syncGuideLinkVisibility();
+            dom.formEyebrow.textContent = `Edit ${rec.id}`;
+            dom.formTitle.textContent = 'Edit Staff Account';
+            dom.saveBtn.textContent = 'Save Changes';
+            openModal(dom.formModal);
+            dom.nameInput.focus();
+        } catch (err) {
+            notify('Error', api.firstErrorMessage(err, 'Could not load staff account.'));
+        }
     }
 
-    function renderTable() {
-        const container = document.getElementById('usrTableContainer');
-        if (!container) return;
+    function validatePasswordClient(pass, confirmPass, required) {
+        let ok = true;
+        const passErr = document.getElementById('usrPassError');
+        const confErr = document.getElementById('usrPassConfirmError');
+        if (!required && !pass && !confirmPass) return true;
 
-        const rows = getFilteredRecords();
-        const currentUser = auth.getCurrentUser();
+        if (!pass || pass.length < 8 || !/[A-Za-z]/.test(pass) || !/\d/.test(pass)) {
+            if (passErr) passErr.textContent = 'Password must be at least 8 characters and include a letter and a number.';
+            ok = false;
+        }
+        if (pass !== confirmPass) {
+            if (confErr) confErr.textContent = 'Password confirmation does not match password.';
+            ok = false;
+        }
+        return ok;
+    }
 
-        if (!rows.length) {
-            container.innerHTML = '<div class="empty-state dest-empty"><h3>No matching staff accounts</h3><p>Try broadening your search or role filter.</p></div>';
+    async function handleFormSubmit(ev) {
+        ev.preventDefault();
+        if (!canManage()) return;
+        clearFormErrors();
+
+        const password = dom.passInput.value;
+        const passwordConfirmation = dom.passConfirmInput ? dom.passConfirmInput.value : '';
+        const isEdit = Boolean(state.editingId);
+
+        if (!validatePasswordClient(password, passwordConfirmation, !isEdit)) {
             return;
         }
 
-        container.innerHTML = `
-            <div class="table-wrap">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th scope="col">User</th>
-                            <th scope="col">Role</th>
-                            <th scope="col">Linked Guide Profile</th>
-                            <th scope="col">Created</th>
-                            <th scope="col">Status</th>
-                            <th scope="col" class="col-right">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${rows
-                            .map((u) => {
-                                const isSelf = currentUser && currentUser.id === u.id;
-                                const guide = u.guideId && window.TourGuidesModule
-                                    ? window.TourGuidesModule.getById(u.guideId)
-                                    : null;
-                                const guideCell = u.role === 'Tour Guide'
-                                    ? (guide
-                                        ? `<span class="dest-ref-chip">${escapeHtml(guide.fullName)}</span>`
-                                        : '<span class="dest-ref-chip dest-ref-deleted">Unlinked</span>')
-                                    : '<span class="customer-origin">—</span>';
-                                return `
-                                    <tr>
-                                        <td>
-                                            <div class="customer-cell">
-                                                <span class="customer-name">${escapeHtml(u.fullName)}${isSelf ? ' <small class="demo-inline">(You)</small>' : ''}</span>
-                                                <span class="customer-origin">${escapeHtml(u.email)} &middot; ${escapeHtml(u.id)}</span>
-                                            </div>
-                                        </td>
-                                        <td><span class="guide-tag ${roleBadgeClass(u.role)}">${escapeHtml(u.role)}</span></td>
-                                        <td>${guideCell}</td>
-                                        <td>${escapeHtml(fmtDate(u.createdDate))}</td>
-                                        <td>
-                                            <button
-                                                type="button"
-                                                class="status-badge status-toggle-pill ${u.status === 'Active' ? 'status-confirmed' : 'status-inactive'}"
-                                                data-usr-action="toggle"
-                                                data-id="${escapeHtml(u.id)}"
-                                                ${isSelf ? 'disabled title="Cannot deactivate your own active session"' : 'title="Click to activate/deactivate"'}
-                                            >${escapeHtml(u.status)}</button>
-                                        </td>
-                                        <td class="col-right">
-                                            <div class="table-actions">
-                                                <button type="button" class="table-action-btn" data-usr-action="edit" data-id="${escapeHtml(u.id)}" title="Edit user" aria-label="Edit ${escapeHtml(u.fullName)}">
-                                                    ${iconSvg('edit')}
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                `;
-                            })
-                            .join('')}
-                    </tbody>
-                </table>
+        const payload = {
+            full_name: dom.nameInput.value.trim(),
+            email: dom.emailInput.value.trim()
+        };
+
+        if (!dom.roleSelect.disabled) payload.role = dom.roleSelect.value;
+        if (!dom.statusSelect.disabled) payload.status = dom.statusSelect.value;
+
+        if (dom.roleSelect.value === 'Tour Guide' && dom.guideLinkSelect) {
+            payload.guide_id = dom.guideLinkSelect.value || null;
+        }
+
+        if (password) {
+            payload.password = password;
+            payload.password_confirmation = passwordConfirmation;
+        }
+
+        api.setButtonLoading(dom.saveBtn, true, isEdit ? 'Saving...' : 'Creating...');
+        try {
+            if (isEdit) {
+                await api.put(`/users/${encodeURIComponent(state.editingId)}`, payload);
+                notify('Account updated', `${payload.full_name} saved.`);
+            } else {
+                await api.post('/users', payload);
+                notify('Account created', `${payload.full_name} can now sign in with their password.`);
+            }
+            closeModal(dom.formModal);
+            await fetchAllLookup();
+            await loadList({ silent: true });
+        } catch (err) {
+            api.applyServerFieldErrors(err, {
+                full_name: 'usrNameError',
+                email: 'usrEmailError',
+                role: 'usrRoleError',
+                password: 'usrPassError',
+                password_confirmation: 'usrPassConfirmError'
+            });
+            notify(err.status === 409 ? 'Account conflict' : 'Save failed', api.firstErrorMessage(err));
+        } finally {
+            api.setButtonLoading(dom.saveBtn, false);
+        }
+    }
+
+    async function handleDeactivate(id) {
+        if (!canManage()) return;
+        const rec = state.records.find((u) => u.id === id) || state.allRecords.find((u) => u.id === id);
+        if (!rec) return;
+
+        const ok = await api.confirmAction({
+            title: 'Deactivate Staff Account',
+            message: `Deactivate ${rec.fullName} (${rec.email})? Historical payment and guide records are preserved, and this account will lose API access immediately.`,
+            confirmLabel: 'Deactivate',
+            danger: true
+        });
+        if (!ok) return;
+
+        try {
+            await api.delete(`/users/${encodeURIComponent(rec.id)}`);
+            notify('Account deactivated', `${rec.fullName} is now Inactive.`);
+            await fetchAllLookup();
+            await loadList({ silent: true });
+        } catch (err) {
+            notify(err.status === 409 ? 'Action blocked' : 'Deactivation failed', api.firstErrorMessage(err));
+        }
+    }
+
+    function renderPagination() {
+        const p = state.pagination;
+        if (!p || p.total <= 0) return '';
+        return `
+            <div class="api-pagination-bar">
+                <span>Page <strong>${p.page}</strong> of <strong>${Math.max(1, p.total_pages)}</strong> &middot; ${p.total} staff account${p.total === 1 ? '' : 's'}</span>
+                <div class="api-pagination-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" data-usr-page="${p.page - 1}" ${p.has_prev ? '' : 'disabled'}>Previous</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-usr-page="${p.page + 1}" ${p.has_next ? '' : 'disabled'}>Next</button>
+                </div>
             </div>
         `;
     }
 
     function render() {
         if (!dom.root) return;
-        if (!dom.root.querySelector('#usrTableContainer')) buildPageShell();
-        renderStatsCards();
-        renderTable();
-    }
+        const stats = getStats();
+        const currentUser = window.AuthModule ? window.AuthModule.getCurrentUser() : null;
+        let bodyHtml = '';
 
-    function populateGuideLinkSelect(selectedGuideId) {
-        const guides = window.TourGuidesModule ? window.TourGuidesModule.getRecords() : [];
-        dom.guideLinkSelect.innerHTML =
-            '<option value="">Not linked yet</option>' +
-            guides
-                .map(
-                    (g) =>
-                        `<option value="${escapeHtml(g.id)}"${g.id === selectedGuideId ? ' selected' : ''}>${escapeHtml(g.fullName)} (${escapeHtml(g.email)})</option>`
-                )
-                .join('');
-    }
-
-    function openModal() {
-        dom.formModal.hidden = false;
-        state.activeModalId = dom.formModal.id;
-        document.body.classList.add('modal-open');
-        window.requestAnimationFrame(() => dom.nameInput.focus());
-    }
-
-    function closeModal() {
-        dom.formModal.hidden = true;
-        state.activeModalId = null;
-        document.body.classList.remove('modal-open');
-    }
-
-    function openAddModal() {
-        if (!auth.hasPermission('manage_users')) {
-            notify('Access Denied', 'Only Administrators can manage staff user accounts.');
-            return;
-        }
-        state.editingId = null;
-        dom.form.reset();
-        clearErrors();
-        dom.idInput.value = '';
-        dom.formEyebrow.textContent = 'New Staff Account';
-        dom.formTitle.textContent = 'Add Staff User';
-        dom.saveBtn.textContent = 'Create Account';
-        dom.roleSelect.value = 'Manager';
-        dom.statusSelect.value = 'Active';
-        dom.passHint.textContent = `Optional for demo. Leave blank to use default classroom passphrase (${DEFAULT_DEMO_PASSPHRASE}).`;
-        toggleGuideLinkVisibility();
-        populateGuideLinkSelect('');
-        openModal();
-    }
-
-    function openEditModal(id) {
-        if (!auth.hasPermission('manage_users')) {
-            notify('Access Denied', 'Only Administrators can edit staff user accounts.');
-            return;
-        }
-        const u = state.records.find((r) => r.id === id);
-        if (!u) return;
-
-        state.editingId = u.id;
-        dom.form.reset();
-        clearErrors();
-        dom.idInput.value = u.id;
-        dom.formEyebrow.textContent = `Edit ${u.id}`;
-        dom.formTitle.textContent = `Update ${u.fullName}`;
-        dom.saveBtn.textContent = 'Save Changes';
-
-        dom.nameInput.value = u.fullName;
-        dom.emailInput.value = u.email;
-        dom.roleSelect.value = u.role;
-        dom.statusSelect.value = u.status;
-        dom.passHint.textContent = 'Leave blank to keep existing demo login token.';
-        toggleGuideLinkVisibility();
-        populateGuideLinkSelect(u.guideId || '');
-        openModal();
-    }
-
-    function toggleGuideLinkVisibility() {
-        dom.guideLinkGroup.hidden = dom.roleSelect.value !== 'Tour Guide';
-    }
-
-    function clearErrors() {
-        ['usrNameError', 'usrEmailError', 'usrRoleError'].forEach((id) => {
-            const el = document.getElementById(id);
-            if (el) el.textContent = '';
-        });
-    }
-
-    function handleSubmit(e) {
-        e.preventDefault();
-        if (!auth.hasPermission('manage_users')) return;
-        clearErrors();
-
-        const fullName = dom.nameInput.value.trim();
-        const email = dom.emailInput.value.trim().toLowerCase();
-        const role = VALID_ROLES.includes(dom.roleSelect.value) ? dom.roleSelect.value : 'Manager';
-        const status = VALID_STATUS.includes(dom.statusSelect.value) ? dom.statusSelect.value : 'Active';
-        const guideId = role === 'Tour Guide' ? (dom.guideLinkSelect.value || null) : null;
-        const pass = dom.passInput.value;
-        const currentUser = auth.getCurrentUser();
-
-        if (fullName.length < 3) {
-            document.getElementById('usrNameError').textContent = 'Enter full name (at least 3 characters).';
-            return;
-        }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
-            document.getElementById('usrEmailError').textContent = 'Enter a valid email address.';
-            return;
-        }
-        if (state.records.some((u) => u.email === email && u.id !== state.editingId)) {
-            document.getElementById('usrEmailError').textContent = 'Another staff account already uses this email.';
-            return;
-        }
-        if (currentUser && state.editingId === currentUser.id && (role !== 'Admin' || status !== 'Active')) {
-            document.getElementById('usrRoleError').textContent = 'You cannot demote or deactivate your own active Admin account.';
-            return;
-        }
-
-        if (state.editingId) {
-            const idx = state.records.findIndex((u) => u.id === state.editingId);
-            if (idx !== -1) {
-                const prev = state.records[idx];
-                const updated = {
-                    ...prev,
-                    fullName,
-                    email,
-                    role,
-                    status,
-                    guideId,
-                    demoAuthToken: pass ? auth.computeDemoToken(pass) : prev.demoAuthToken
-                };
-                state.records[idx] = updated;
-                if (window.TourGuidesModule) {
-                    if (prev.guideId && prev.guideId !== guideId) {
-                        window.TourGuidesModule.unlinkUser(updated.id);
-                    }
-                    if (guideId) {
-                        window.TourGuidesModule.linkUser(guideId, updated.id);
-                    }
-                }
-                saveRecords();
-                closeModal();
-                render();
-                notify('User Updated', `${fullName} (${role}) updated in g5-users-v1.`);
-            }
+        if (state.loading) {
+            bodyHtml = api.renderLoading('Loading staff accounts from the REST API...');
+        } else if (state.error) {
+            bodyHtml = api.renderError(state.error, 'data-usr-action="retry"');
+        } else if (!state.records.length) {
+            bodyHtml = api.renderEmpty('No staff accounts found', 'Adjust filters or create a new staff account.');
         } else {
-            const newUser = {
-                id: generateId(),
-                fullName,
-                email,
-                role,
-                status,
-                guideId,
-                demoAuthToken: auth.computeDemoToken(pass || DEFAULT_DEMO_PASSPHRASE),
-                createdDate: todayIso()
-            };
-            state.records.unshift(newUser);
-            if (guideId && window.TourGuidesModule) {
-                window.TourGuidesModule.linkUser(guideId, newUser.id);
-            }
-            saveRecords();
-            closeModal();
-            render();
-            notify('User Created', `${fullName} added as ${role} in g5-users-v1.`);
+            bodyHtml = `
+                <div class="panel">
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Staff Member</th>
+                                    <th>Role</th>
+                                    <th>Linked Guide</th>
+                                    <th>Status</th>
+                                    <th>Created</th>
+                                    <th class="text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${state.records.map((rec) => {
+                                    const isSelf = currentUser && currentUser.id === rec.id;
+                                    return `
+                                        <tr>
+                                            <td>
+                                                <strong>${esc(rec.fullName)}${isSelf ? ' <small>(You)</small>' : ''}</strong>
+                                                <span class="table-sub">${esc(rec.email)}</span>
+                                            </td>
+                                            <td><span class="role-badge ${roleBadgeClass(rec.role)}">${esc(rec.role)}</span></td>
+                                            <td>${rec.guide ? esc(rec.guide.full_name) : (rec.guideId ? esc(rec.guideId) : '—')}</td>
+                                            <td><span class="status-badge status-${esc(rec.status.toLowerCase())}">${esc(rec.status)}</span></td>
+                                            <td>${fmtDate(rec.createdDate)}</td>
+                                            <td class="text-right">
+                                                <div class="row-actions">
+                                                    <button type="button" class="icon-action-btn" data-usr-action="edit" data-usr-id="${esc(rec.id)}" title="Edit">${iconSvg('edit')}</button>
+                                                    ${!isSelf && rec.status === 'Active' ? `<button type="button" class="icon-action-btn danger" data-usr-action="deactivate" data-usr-id="${esc(rec.id)}" title="Deactivate account">${iconSvg('ban')}</button>` : ''}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    `;
+                                }).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                ${renderPagination()}
+            `;
         }
+
+        dom.root.innerHTML = `
+            <div class="page-head">
+                <div>
+                    <span class="eyebrow">Administration &middot; <span class="api-status-chip is-live">Admin Only API</span></span>
+                    <h1 class="page-title">User Management</h1>
+                    <p class="page-subtitle">Manage staff logins, roles, password changes, and safe account deactivation.</p>
+                </div>
+                <div class="page-actions">
+                    <button type="button" class="btn btn-secondary" data-usr-action="retry">${iconSvg('rotateCcw')} Refresh</button>
+                    ${canManage() ? `<button type="button" class="btn btn-primary" data-usr-action="create">${iconSvg('plus')} Add Staff User</button>` : ''}
+                </div>
+            </div>
+
+            <div class="stats-grid stats-grid-4">
+                <div class="stat-card"><div class="stat-icon accent-primary">${iconSvg('users')}</div><div class="stat-body"><span class="stat-label">Total Staff</span><strong class="stat-value">${stats.total}</strong></div></div>
+                <div class="stat-card"><div class="stat-icon accent-primary">${iconSvg('checkCircle')}</div><div class="stat-body"><span class="stat-label">Active</span><strong class="stat-value">${stats.active}</strong></div></div>
+                <div class="stat-card"><div class="stat-icon accent-gold">${iconSvg('pauseCircle')}</div><div class="stat-body"><span class="stat-label">Inactive</span><strong class="stat-value">${stats.inactive}</strong></div></div>
+                <div class="stat-card"><div class="stat-icon accent-gold">${iconSvg('guides')}</div><div class="stat-body"><span class="stat-label">Guide Accounts</span><strong class="stat-value">${stats.guides}</strong></div></div>
+            </div>
+
+            <div class="toolbar-panel">
+                <div class="toolbar-search">
+                    ${iconSvg('search')}
+                    <input type="search" id="usrSearchInput" class="form-control" placeholder="Search by name or email..." value="${esc(state.searchQuery)}">
+                </div>
+                <div class="toolbar-filters">
+                    <select id="usrRoleFilter" class="form-control">
+                        <option value="">All Roles</option>
+                        <option value="Admin" ${state.roleFilter === 'Admin' ? 'selected' : ''}>Admin</option>
+                        <option value="Manager" ${state.roleFilter === 'Manager' ? 'selected' : ''}>Manager</option>
+                        <option value="Tour Guide" ${state.roleFilter === 'Tour Guide' ? 'selected' : ''}>Tour Guide</option>
+                    </select>
+                    <select id="usrStatusFilter" class="form-control">
+                        <option value="">All Statuses</option>
+                        <option value="Active" ${state.statusFilter === 'Active' ? 'selected' : ''}>Active</option>
+                        <option value="Inactive" ${state.statusFilter === 'Inactive' ? 'selected' : ''}>Inactive</option>
+                    </select>
+                    <button type="button" class="btn btn-secondary btn-sm" data-usr-action="clear-filters">Clear</button>
+                </div>
+            </div>
+            ${bodyHtml}
+        `;
     }
 
-    function toggleStatus(id) {
-        if (!auth.hasPermission('manage_users')) return;
-        const currentUser = auth.getCurrentUser();
-        if (currentUser && currentUser.id === id) {
-            notify('Action Blocked', 'You cannot deactivate your own active Admin session.');
-            return;
-        }
-        const user = state.records.find((u) => u.id === id);
-        if (!user) return;
-        user.status = user.status === 'Active' ? 'Inactive' : 'Active';
-        saveRecords();
-        render();
-        notify('Account Status Updated', `${user.fullName} is now ${user.status}.`);
-    }
-
-    function bindPageEvents() {
-        const addBtn = document.getElementById('usrAddBtn');
-        const searchInput = document.getElementById('usrSearchInput');
-        const roleFilter = document.getElementById('usrRoleFilter');
-        const statusFilter = document.getElementById('usrStatusFilter');
-
-        if (addBtn) addBtn.addEventListener('click', openAddModal);
-        if (searchInput) {
-            searchInput.addEventListener('input', (e) => {
-                state.searchQuery = e.target.value;
-                renderTable();
-            });
-        }
-        if (roleFilter) {
-            roleFilter.addEventListener('change', (e) => {
-                state.roleFilter = e.target.value;
-                renderTable();
-            });
-        }
-        if (statusFilter) {
-            statusFilter.addEventListener('change', (e) => {
-                state.statusFilter = e.target.value;
-                renderTable();
-            });
-        }
-
-        dom.root.addEventListener('click', (e) => {
-            if (e.target.closest('[data-usr-home]')) {
-                if (typeof state.navigateToDashboard === 'function') state.navigateToDashboard();
+    function bindEvents() {
+        if (!dom.root) return;
+        dom.root.addEventListener('click', (ev) => {
+            const pageBtn = ev.target.closest('[data-usr-page]');
+            if (pageBtn && !pageBtn.disabled) {
+                state.pagination.page = Number(pageBtn.dataset.usrPage) || 1;
+                loadList();
                 return;
             }
-            const btn = e.target.closest('[data-usr-action]');
+            const btn = ev.target.closest('[data-usr-action]');
             if (!btn) return;
-            const action = btn.getAttribute('data-usr-action');
-            const id = btn.getAttribute('data-id');
-            if (action === 'edit') openEditModal(id);
-            else if (action === 'toggle') toggleStatus(id);
-        });
-    }
-
-    function bindModalEvents() {
-        document.querySelectorAll('[data-usr-modal-close]').forEach((btn) => {
-            btn.addEventListener('click', closeModal);
-        });
-        dom.formModal.addEventListener('click', (e) => {
-            if (e.target === dom.formModal) closeModal();
-        });
-        dom.roleSelect.addEventListener('change', toggleGuideLinkVisibility);
-        dom.form.addEventListener('submit', handleSubmit);
-
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && state.activeModalId) {
-                e.preventDefault();
-                e.stopPropagation();
-                closeModal();
+            const action = btn.dataset.usrAction;
+            const id = btn.dataset.usrId;
+            if (action === 'create') openCreateModal();
+            else if (action === 'edit' && id) openEditModal(id);
+            else if (action === 'deactivate' && id) handleDeactivate(id);
+            else if (action === 'retry') loadList();
+            else if (action === 'clear-filters') {
+                state.searchQuery = '';
+                state.roleFilter = '';
+                state.statusFilter = '';
+                state.pagination.page = 1;
+                loadList();
             }
         });
+        dom.root.addEventListener('input', (ev) => {
+            if (ev.target && ev.target.id === 'usrSearchInput') {
+                state.searchQuery = ev.target.value.trim();
+                state.pagination.page = 1;
+                clearTimeout(state.searchTimer);
+                state.searchTimer = setTimeout(() => loadList(), 250);
+            }
+        });
+        dom.root.addEventListener('change', (ev) => {
+            if (ev.target.id === 'usrRoleFilter') { state.roleFilter = ev.target.value; state.pagination.page = 1; loadList(); }
+            else if (ev.target.id === 'usrStatusFilter') { state.statusFilter = ev.target.value; state.pagination.page = 1; loadList(); }
+        });
+        document.querySelectorAll('[data-usr-modal-close]').forEach((el) => {
+            el.addEventListener('click', () => closeModal(document.getElementById(el.dataset.usrModalClose)));
+        });
+        if (dom.roleSelect) dom.roleSelect.addEventListener('change', syncGuideLinkVisibility);
+        if (dom.form) dom.form.addEventListener('submit', handleFormSubmit);
     }
+
+    let bound = false;
 
     window.UsersModule = {
         init(options) {
@@ -586,18 +528,25 @@
                 state.showToast = options.showToast || null;
                 state.navigateToDashboard = options.navigateToDashboard || null;
             }
-            loadRecords();
-            syncAllGuideLinks();
-            bindModalEvents();
-            if (typeof state.onDataChange === 'function') {
-                state.onDataChange(getStats());
+            if (!bound) {
+                bindEvents();
+                bound = true;
             }
         },
-        render,
-        getStats,
-        openAddModal,
-        hasOpenModal() {
-            return Boolean(state.activeModalId);
-        }
+        async refresh() {
+            if (!canManage()) return;
+            await fetchAllLookup();
+            if (dom.root && !dom.root.hidden) {
+                await loadList({ silent: true });
+            }
+        },
+        async render() {
+            render();
+            await loadList();
+        },
+        getRecords() {
+            return state.allRecords.length ? state.allRecords.slice() : state.records.slice();
+        },
+        getStats
     };
 })();

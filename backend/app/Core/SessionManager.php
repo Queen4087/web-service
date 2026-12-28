@@ -21,6 +21,11 @@ final class SessionManager
     private bool $secure;
     private bool $httpOnly;
     private string $sameSite;
+    private string $metaKey;
+    private string $csrfKey;
+
+    /** @var array<int, string> */
+    private array $trustedProxies = [];
 
     /** @var callable(): int */
     private $clock;
@@ -49,10 +54,14 @@ final class SessionManager
         $this->path = (string) ($config['path'] ?? '/');
         $this->domain = (string) ($config['domain'] ?? '');
 
+        $this->trustedProxies = isset($config['trusted_proxies']) && is_array($config['trusted_proxies'])
+            ? array_values(array_filter(array_map('strval', $config['trusted_proxies']), static fn(string $ip): bool => filter_var($ip, FILTER_VALIDATE_IP) !== false))
+            : [];
+
         if (array_key_exists('secure', $config) && is_bool($config['secure'])) {
             $this->secure = $config['secure'];
         } else {
-            $this->secure = self::detectHttps();
+            $this->secure = self::detectHttps($this->trustedProxies);
         }
 
         // HttpOnly is always enforced to block JavaScript access to the session cookie.
@@ -63,6 +72,12 @@ final class SessionManager
         if ($this->sameSite === 'None') {
             $this->secure = true;
         }
+
+        $metaKey = trim((string) ($config['meta_key'] ?? '_auth_meta'));
+        $this->metaKey = $metaKey !== '' ? $metaKey : '_auth_meta';
+
+        $csrfKey = trim((string) ($config['csrf_key'] ?? '_csrf_token'));
+        $this->csrfKey = $csrfKey !== '' ? $csrfKey : '_csrf_token';
 
         $this->clock = $clock ?? static fn(): int => time();
         $this->useInMemoryStore = $useInMemoryStore;
@@ -206,6 +221,51 @@ final class SessionManager
         return $this->name;
     }
 
+    public function getCsrfKey(): string
+    {
+        return $this->csrfKey;
+    }
+
+    /**
+     * Returns the current session-scoped CSRF synchronizer token (creates one if absent).
+     */
+    public function getCsrfToken(): string
+    {
+        $existing = $this->get($this->csrfKey);
+        if (is_string($existing) && strlen($existing) >= 32) {
+            return $existing;
+        }
+
+        return $this->rotateCsrfToken();
+    }
+
+    /**
+     * Generates and stores a fresh 256-bit cryptographically random CSRF token.
+     */
+    public function rotateCsrfToken(): string
+    {
+        $token = bin2hex(random_bytes(32));
+        $this->set($this->csrfKey, $token);
+        return $token;
+    }
+
+    /**
+     * Constant-time CSRF validation against the session-scoped token.
+     */
+    public function validateCsrfToken(?string $providedToken): bool
+    {
+        if (!is_string($providedToken) || $providedToken === '') {
+            return false;
+        }
+
+        $stored = $this->get($this->csrfKey);
+        if (!is_string($stored) || strlen($stored) < 32) {
+            return false;
+        }
+
+        return hash_equals($stored, trim($providedToken));
+    }
+
     /**
      * Marks session timing metadata after successful authentication.
      */
@@ -218,14 +278,14 @@ final class SessionManager
             'expires_at' => $now + $this->lifetime,
         ];
 
-        $this->set('_auth_meta', $meta);
+        $this->set($this->metaKey, $meta);
         $this->expiredOnCheck = false;
         return $meta;
     }
 
     public function isExpired(): bool
     {
-        $meta = $this->get('_auth_meta');
+        $meta = $this->get($this->metaKey);
         if (!is_array($meta)) {
             $this->expiredOnCheck = false;
             return false;
@@ -249,13 +309,13 @@ final class SessionManager
 
     public function touch(): void
     {
-        $meta = $this->get('_auth_meta');
+        $meta = $this->get($this->metaKey);
         if (!is_array($meta)) {
             return;
         }
 
         $meta['last_activity_at'] = $this->now();
-        $this->set('_auth_meta', $meta);
+        $this->set($this->metaKey, $meta);
     }
 
     /**
@@ -263,7 +323,7 @@ final class SessionManager
      */
     public function getMeta(): array
     {
-        $meta = $this->get('_auth_meta');
+        $meta = $this->get($this->metaKey);
         return is_array($meta) ? $meta : [];
     }
 
@@ -345,7 +405,13 @@ final class SessionManager
         return $this->useInMemoryStore ? $this->memoryStore : $_SESSION;
     }
 
-    private static function detectHttps(): bool
+    /**
+     * Detects HTTPS safely. Honors `X-Forwarded-Proto` ONLY when REMOTE_ADDR
+     * strictly matches a configured trusted proxy IP.
+     *
+     * @param array<int, string> $trustedProxies
+     */
+    public static function detectHttps(array $trustedProxies = []): bool
     {
         $https = strtolower((string) ($_SERVER['HTTPS'] ?? ''));
         if ($https !== '' && $https !== 'off' && $https !== '0') {
@@ -353,6 +419,20 @@ final class SessionManager
         }
 
         $port = (int) ($_SERVER['SERVER_PORT'] ?? 0);
-        return $port === 443;
+        if ($port === 443) {
+            return true;
+        }
+
+        if ($trustedProxies !== []) {
+            $remoteAddr = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+            if ($remoteAddr !== '' && in_array($remoteAddr, $trustedProxies, true)) {
+                $forwardedProto = strtolower(trim(explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))[0]));
+                if ($forwardedProto === 'https') {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

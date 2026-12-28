@@ -22,6 +22,17 @@ final class AuthController
     }
 
     /**
+     * GET /api/v1/auth/csrf
+     * Read-only bootstrap endpoint returning the session-scoped staff CSRF token.
+     */
+    public function csrf(Request $request): Response
+    {
+        return Response::success('CSRF token issued.', [
+            'csrf_token' => $this->authService->getSessionManager()->getCsrfToken(),
+        ]);
+    }
+
+    /**
      * POST /api/v1/auth/login
      * Authenticates using email and password only (ignores any client-supplied role/id).
      */
@@ -51,7 +62,11 @@ final class AuthController
         );
 
         if (!$result['ok']) {
-            return Response::error($result['message'], $result['status']);
+            $headers = [];
+            if (($result['status'] ?? 0) === 429 && isset($result['retry_after'])) {
+                $headers['Retry-After'] = (string) max(1, (int) $result['retry_after']);
+            }
+            return Response::error($result['message'], $result['status'], null, $headers);
         }
 
         return Response::success(
@@ -59,6 +74,7 @@ final class AuthController
             [
                 'user' => $result['user'],
                 'session' => $result['session'],
+                'csrf_token' => $result['csrf_token'] ?? null,
             ]
         );
     }

@@ -18,12 +18,15 @@ final class AuthService
 
     private Database $database;
     private SessionManager $session;
+    private ?RateLimiter $rateLimiter;
     private bool $lastLookupExpired = false;
+    private bool $lastLookupRevoked = false;
 
-    public function __construct(Database $database, SessionManager $session)
+    public function __construct(Database $database, SessionManager $session, ?RateLimiter $rateLimiter = null)
     {
         $this->database = $database;
         $this->session = $session;
+        $this->rateLimiter = $rateLimiter;
     }
 
     /**
@@ -43,9 +46,21 @@ final class AuthService
             ];
         }
 
+        if ($this->rateLimiter !== null) {
+            $limitCheck = $this->rateLimiter->check('staff', $normalizedEmail);
+            if (!$limitCheck['allowed']) {
+                return [
+                    'ok' => false,
+                    'status' => 429,
+                    'message' => 'Too many failed login attempts. Please try again later.',
+                    'retry_after' => max(1, (int) $limitCheck['retry_after']),
+                ];
+            }
+        }
+
         $pdo = $this->database->getConnection();
         $stmt = $pdo->prepare(
-            'SELECT u.id, u.full_name, u.email, u.password_hash, u.role, u.status, u.created_at,
+            'SELECT u.id, u.full_name, u.email, u.password_hash, u.role, u.status, u.session_version, u.created_at,
                     g.id AS guide_id
              FROM users u
              LEFT JOIN tour_guides g ON g.user_id = u.id
@@ -56,6 +71,7 @@ final class AuthService
         $row = $stmt->fetch();
 
         if (!is_array($row)) {
+            $this->rateLimiter?->recordFailure('staff', $normalizedEmail);
             return [
                 'ok' => false,
                 'status' => 401,
@@ -65,6 +81,7 @@ final class AuthService
 
         $hash = (string) ($row['password_hash'] ?? '');
         if ($hash === '' || !password_verify($password, $hash)) {
+            $this->rateLimiter?->recordFailure('staff', $normalizedEmail);
             return [
                 'ok' => false,
                 'status' => 401,
@@ -89,22 +106,28 @@ final class AuthService
             ];
         }
 
-        // Prevent session fixation by rotating the session ID immediately on login.
-        $this->session->regenerate();
+        $this->rateLimiter?->recordSuccess('staff', $normalizedEmail);
 
-        // Store only minimal server-trusted identity fields in the session.
+        // Prevent session fixation & rotate CSRF token immediately on login.
+        $this->session->regenerate();
+        $csrfToken = $this->session->rotateCsrfToken();
+
+        // Store only minimal server-trusted identity + session_version in the session.
         $this->session->set(self::SESSION_USER_KEY, [
             'id' => (string) $row['id'],
             'role' => $role,
+            'session_version' => (int) ($row['session_version'] ?? 1),
         ]);
         $meta = $this->session->initializeTimers();
         $this->lastLookupExpired = false;
+        $this->lastLookupRevoked = false;
 
         return [
             'ok' => true,
             'status' => 200,
             'message' => 'Login successful.',
             'user' => $this->sanitizeUser($row),
+            'csrf_token' => $csrfToken,
             'session' => [
                 'expires_at' => gmdate('Y-m-d\TH:i:s\Z', (int) $meta['expires_at']),
                 'idle_timeout_seconds' => $this->session->getIdleTimeout(),
@@ -121,9 +144,16 @@ final class AuthService
     public function getAuthenticatedUser(): ?array
     {
         $this->lastLookupExpired = false;
+        $this->lastLookupRevoked = false;
         $sessionUser = $this->session->get(self::SESSION_USER_KEY);
 
-        if (!is_array($sessionUser) || !isset($sessionUser['id']) || !is_string($sessionUser['id']) || $sessionUser['id'] === '') {
+        if (
+            !is_array($sessionUser)
+            || !isset($sessionUser['id'])
+            || !is_string($sessionUser['id'])
+            || $sessionUser['id'] === ''
+            || !isset($sessionUser['session_version'])
+        ) {
             return null;
         }
 
@@ -135,7 +165,7 @@ final class AuthService
 
         $pdo = $this->database->getConnection();
         $stmt = $pdo->prepare(
-            'SELECT u.id, u.full_name, u.email, u.role, u.status, u.created_at,
+            'SELECT u.id, u.full_name, u.email, u.role, u.status, u.session_version, u.created_at,
                     g.id AS guide_id
              FROM users u
              LEFT JOIN tour_guides g ON g.user_id = u.id
@@ -150,8 +180,21 @@ final class AuthService
             return null;
         }
 
+        // Cross-device session revocation check (password change, role change, deactivation).
+        if ((int) $row['session_version'] !== (int) $sessionUser['session_version']) {
+            $this->lastLookupRevoked = true;
+            $this->session->destroy();
+            return null;
+        }
+
         $role = (string) ($row['role'] ?? '');
-        // Sync role strictly from the authoritative DB row (never trust stale/tampered values).
+        if (($sessionUser['role'] ?? '') !== $role) {
+            // Role changed without matching version increment -> still revoke session safely.
+            $this->lastLookupRevoked = true;
+            $this->session->destroy();
+            return null;
+        }
+
         if (!Permissions::isValidRole($role)) {
             return [
                 'id' => (string) $row['id'],
@@ -166,13 +209,6 @@ final class AuthService
             ];
         }
 
-        if (($sessionUser['role'] ?? '') !== $role) {
-            $this->session->set(self::SESSION_USER_KEY, [
-                'id' => (string) $row['id'],
-                'role' => $role,
-            ]);
-        }
-
         $this->session->touch();
 
         return $this->sanitizeUser($row);
@@ -183,10 +219,16 @@ final class AuthService
         return $this->lastLookupExpired;
     }
 
+    public function wasLastLookupRevoked(): bool
+    {
+        return $this->lastLookupRevoked;
+    }
+
     public function logout(): void
     {
         $this->session->destroy();
         $this->lastLookupExpired = false;
+        $this->lastLookupRevoked = false;
     }
 
     public function getSessionManager(): SessionManager

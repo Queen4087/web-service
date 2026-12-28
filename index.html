@@ -52,9 +52,9 @@
 
             <main class="login-panel">
                 <div class="login-card">
-                    <span class="eyebrow">Staff Portal &middot; Milestone 8</span>
+                    <span class="eyebrow">Staff Portal &middot; REST API Session</span>
                     <h1 class="login-title">Sign In</h1>
-                    <p class="login-subtitle">Enter your staff email and demo passphrase to access your role dashboard.</p>
+                    <p class="login-subtitle">Enter your staff email and password to access your role-authorized workspace.</p>
 
                     <form id="loginForm" class="login-form" novalidate>
                         <div class="form-group">
@@ -63,38 +63,17 @@
                         </div>
 
                         <div class="form-group">
-                            <label for="loginPasswordInput" class="form-label">Demo Passphrase</label>
-                            <input type="password" id="loginPasswordInput" class="form-control" placeholder="Enter demo passphrase" autocomplete="current-password" required>
+                            <label for="loginPasswordInput" class="form-label">Password</label>
+                            <input type="password" id="loginPasswordInput" class="form-control" placeholder="Enter your password" autocomplete="current-password" required>
                         </div>
 
                         <div class="login-error" id="loginErrorBox" role="alert" hidden></div>
 
-                        <button type="submit" class="btn btn-primary login-submit-btn">Sign In to Workspace</button>
+                        <button type="submit" class="btn btn-primary login-submit-btn" id="loginSubmitBtn">Sign In to Workspace</button>
                     </form>
 
-                    <div class="demo-accounts-box">
-                        <div class="demo-accounts-head">
-                            <strong>Classroom Demo Accounts</strong>
-                            <span>Passphrase: <code>Demo@2026</code></span>
-                        </div>
-                        <div class="demo-role-buttons">
-                            <button type="button" class="demo-fill-btn" data-demo-email="admin@group5tours.example">
-                                <strong>Admin</strong>
-                                <span>Full access</span>
-                            </button>
-                            <button type="button" class="demo-fill-btn" data-demo-email="manager@group5tours.example">
-                                <strong>Manager</strong>
-                                <span>Operations</span>
-                            </button>
-                            <button type="button" class="demo-fill-btn" data-demo-email="kedir.mohammed@group5tours.example">
-                                <strong>Tour Guide</strong>
-                                <span>Assigned tours</span>
-                            </button>
-                        </div>
-                    </div>
-
                     <div class="login-security-note">
-                        <strong>Prototype Security Notice:</strong> Client-side <code>localStorage</code> login and RBAC route guards are for UI demonstration only and do <em>not</em> provide real security. Real authentication (<code>password_hash()</code> / <code>password_verify()</code>) and protected APIs will be built in PHP.
+                        <strong>Server-Side Authentication:</strong> Sign-in is verified by the PHP REST API using <code>password_verify()</code>, <code>HttpOnly</code> session cookies, and server-side RBAC permissions. Session IDs and passwords are never stored in browser storage.
                     </div>
 
                     <div class="login-footer-link">
@@ -511,6 +490,11 @@
                     <!-- Populated dynamically by assets/js/bookings.js -->
                 </section>
 
+                <!-- Payments Management View (Milestone 22A — Admin & Manager via view_financials) -->
+                <section class="view" id="paymentsView" aria-label="Payments Management" hidden>
+                    <!-- Populated dynamically by assets/js/payments.js -->
+                </section>
+
                 <!-- Staff User Management View (Milestone 8 — Admin Only) -->
                 <section class="view" id="usersView" aria-label="User Management" hidden>
                     <!-- Populated dynamically by assets/js/users.js -->
@@ -827,6 +811,7 @@
                         <!-- Populated dynamically from DestinationsModule.getRecords() -->
                     </div>
                     <span class="field-error" id="pkgDestinationsError" role="alert"></span>
+                    <span class="field-error" id="pkgDestError" role="alert"></span>
                 </div>
 
                 <!-- Cover Image Picker -->
@@ -1845,11 +1830,20 @@
                     <span class="field-hint">Links this account to <code>guide.userId</code> without duplicating profile data.</span>
                 </div>
 
-                <div class="form-group">
-                    <label for="usrPassInput" class="form-label">Demo Passphrase <span class="optional-tag">(Optional)</span></label>
-                    <input type="password" id="usrPassInput" class="form-control" placeholder="Leave blank for default demo passphrase">
-                    <span class="field-hint" id="usrPassHint"></span>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="usrPassInput" class="form-label">Password <span class="optional-tag" id="usrPassReqTag">*</span></label>
+                        <input type="password" id="usrPassInput" class="form-control" placeholder="Min 8 chars, letter + number" autocomplete="new-password">
+                        <span class="field-error" id="usrPassError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="usrPassConfirmInput" class="form-label">Confirm Password <span class="optional-tag" id="usrPassConfirmReqTag">*</span></label>
+                        <input type="password" id="usrPassConfirmInput" class="form-control" placeholder="Repeat password" autocomplete="new-password">
+                        <span class="field-error" id="usrPassConfirmError" role="alert"></span>
+                    </div>
                 </div>
+                <span class="field-hint" id="usrPassHint" style="display:block;margin-top:-0.5rem;margin-bottom:1rem;"></span>
 
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-usr-modal-close="userFormModal">Cancel</button>
@@ -1859,16 +1853,37 @@
         </div>
     </div>
 
+    <!-- Reusable API Confirmation Modal -->
+    <div class="modal-backdrop" id="g5ConfirmModal" role="dialog" aria-modal="true" aria-labelledby="g5ConfirmTitle" hidden>
+        <div class="modal-card modal-sm">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow">Confirmation</span>
+                    <h2 id="g5ConfirmTitle">Confirm Action</h2>
+                </div>
+            </div>
+            <div class="modal-body">
+                <p id="g5ConfirmMessage" style="margin:0 0 1.25rem;color:var(--text-secondary);line-height:1.5;"></p>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="g5ConfirmCancelBtn">Cancel</button>
+                    <button type="button" class="btn btn-danger" id="g5ConfirmOkBtn">Confirm</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Toast Notification Stack -->
     <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="false"></div>
 
     <script src="assets/js/data.js"></script>
+    <script src="assets/js/api.js"></script>
     <script src="assets/js/auth.js"></script>
     <script src="assets/js/destinations.js"></script>
     <script src="assets/js/tour-packages.js"></script>
     <script src="assets/js/tour-guides.js"></script>
     <script src="assets/js/tour-schedules.js"></script>
     <script src="assets/js/bookings.js"></script>
+    <script src="assets/js/payments.js"></script>
     <script src="assets/js/users.js"></script>
     <script src="assets/js/reports.js"></script>
     <script src="assets/js/app.js"></script>

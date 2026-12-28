@@ -2,59 +2,61 @@
 
 declare(strict_types=1);
 
-/**
- * Loads environment variables from a simple KEY=VALUE .env file if present.
- * Existing process environment variables take precedence.
- *
- * @param string $filePath
- * @return array<string, string>
- */
-function g5_load_env_file(string $filePath): array
-{
-    $vars = [];
+if (!function_exists('g5_load_env_file')) {
+    /**
+     * Loads environment variables from a simple KEY=VALUE .env file if present.
+     * Existing process environment variables take precedence.
+     *
+     * @param string $filePath
+     * @return array<string, string>
+     */
+    function g5_load_env_file(string $filePath): array
+    {
+        $vars = [];
 
-    if (!is_file($filePath) || !is_readable($filePath)) {
+        if (!is_file($filePath) || !is_readable($filePath)) {
+            return $vars;
+        }
+
+        $lines = file($filePath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        if ($lines === false) {
+            return $vars;
+        }
+
+        foreach ($lines as $line) {
+            $trimmed = trim($line);
+            if ($trimmed === '' || str_starts_with($trimmed, '#')) {
+                continue;
+            }
+
+            $separatorPos = strpos($trimmed, '=');
+            if ($separatorPos === false) {
+                continue;
+            }
+
+            $key = trim(substr($trimmed, 0, $separatorPos));
+            $value = trim(substr($trimmed, $separatorPos + 1));
+
+            if ($key === '') {
+                continue;
+            }
+
+            $length = strlen($value);
+            if (
+                $length >= 2
+                && (
+                    ($value[0] === '"' && $value[$length - 1] === '"')
+                    || ($value[0] === "'" && $value[$length - 1] === "'")
+                )
+            ) {
+                $value = substr($value, 1, -1);
+            }
+
+            $vars[$key] = $value;
+        }
+
         return $vars;
     }
-
-    $lines = file($filePath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-    if ($lines === false) {
-        return $vars;
-    }
-
-    foreach ($lines as $line) {
-        $trimmed = trim($line);
-        if ($trimmed === '' || str_starts_with($trimmed, '#')) {
-            continue;
-        }
-
-        $separatorPos = strpos($trimmed, '=');
-        if ($separatorPos === false) {
-            continue;
-        }
-
-        $key = trim(substr($trimmed, 0, $separatorPos));
-        $value = trim(substr($trimmed, $separatorPos + 1));
-
-        if ($key === '') {
-            continue;
-        }
-
-        $length = strlen($value);
-        if (
-            $length >= 2
-            && (
-                ($value[0] === '"' && $value[$length - 1] === '"')
-                || ($value[0] === "'" && $value[$length - 1] === "'")
-            )
-        ) {
-            $value = substr($value, 1, -1);
-        }
-
-        $vars[$key] = $value;
-    }
-
-    return $vars;
 }
 
 $backendRoot = dirname(__DIR__);
@@ -88,27 +90,41 @@ $logFile = $isAbsoluteLogPath
     ? $logFileSetting
     : $backendRoot . DIRECTORY_SEPARATOR . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $logFileSetting);
 
+$appEnv = strtolower(trim($env('APP_ENV', 'development')));
 $debugFlag = strtolower($env('APP_DEBUG', 'false'));
 $allowCredentialsFlag = strtolower($env('CORS_ALLOW_CREDENTIALS', 'true'));
 $sessionSecureEnv = strtolower(trim($env('SESSION_SECURE', '')));
 $sessionSecure = match ($sessionSecureEnv) {
     '1', 'true', 'yes', 'on' => true,
     '0', 'false', 'no', 'off' => false,
-    default => null, // Auto-detect HTTPS in SessionManager (production MUST set SESSION_SECURE=true)
+    // Fail-safe: production defaults to Secure cookies when SESSION_SECURE is blank.
+    default => ($appEnv === 'production' ? true : null),
 };
+
+$rawTrustedProxies = $env('TRUSTED_PROXIES', '');
+$trustedProxies = array_values(array_filter(array_map(
+    static fn(string $ip): string => trim($ip),
+    explode(',', $rawTrustedProxies)
+), static fn(string $ip): bool => $ip !== '' && filter_var($ip, FILTER_VALIDATE_IP) !== false));
 
 $config = [
     'app_name' => $env('APP_NAME', 'Group 5 Tour Management API'),
-    'env' => $env('APP_ENV', 'development'),
+    'env' => $appEnv,
     'version' => $env('APP_VERSION', '1.0.0'),
     'debug' => in_array($debugFlag, ['1', 'true', 'yes', 'on'], true),
     'cors' => [
         'allowed_origins' => $allowedOrigins,
         'allow_credentials' => in_array($allowCredentialsFlag, ['1', 'true', 'yes', 'on'], true),
         'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-        'allowed_headers' => ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept'],
+        'allowed_headers' => ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'X-CSRF-Token'],
         'max_age' => 86400,
     ],
+    'rate_limit' => [
+        'window_seconds' => max(60, (int) $env('LOGIN_RATE_LIMIT_WINDOW_SECONDS', '900')),
+        'max_attempts_per_email_ip' => max(1, (int) $env('LOGIN_RATE_LIMIT_EMAIL_IP_MAX', '5')),
+        'max_attempts_per_ip' => max(1, (int) $env('LOGIN_RATE_LIMIT_IP_MAX', '20')),
+    ],
+    'trusted_proxies' => $trustedProxies,
     'session' => [
         'name' => $env('SESSION_NAME', 'G5_TOUR_SESSID'),
         'lifetime' => (int) $env('SESSION_LIFETIME', '28800'),
@@ -117,6 +133,22 @@ $config = [
         'domain' => $env('SESSION_DOMAIN', ''),
         'secure' => $sessionSecure,
         'samesite' => $env('SESSION_SAMESITE', 'Lax'),
+        'meta_key' => '_auth_meta',
+        'csrf_key' => '_csrf_token',
+        'trusted_proxies' => $trustedProxies,
+    ],
+    // Separate tourist cookie, session metadata key & CSRF token key.
+    'tourist_session' => [
+        'name' => $env('TOURIST_SESSION_NAME', 'G5_TOURIST_SESSID'),
+        'lifetime' => (int) $env('TOURIST_SESSION_LIFETIME', '28800'),
+        'idle_timeout' => (int) $env('TOURIST_SESSION_IDLE_TIMEOUT', '1800'),
+        'path' => $env('SESSION_PATH', '/'),
+        'domain' => $env('SESSION_DOMAIN', ''),
+        'secure' => $sessionSecure,
+        'samesite' => $env('SESSION_SAMESITE', 'Lax'),
+        'meta_key' => '_tourist_meta',
+        'csrf_key' => '_tourist_csrf_token',
+        'trusted_proxies' => $trustedProxies,
     ],
     'log_file' => $logFile,
     // MySQL / MariaDB PDO configuration loaded from environment or backend/.env.
