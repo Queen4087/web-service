@@ -26,7 +26,7 @@
     <!-- Top Editorial Navigation -->
     <header class="site-header" id="siteHeader">
         <div class="container nav-inner">
-            <a href="#home" class="brand" aria-label="Group 5 Ethiopia Journeys Home">
+            <a href="#/tour/overview" class="brand" aria-label="Group 5 Ethiopia Journeys Home">
                 <span class="brand-mark" aria-hidden="true">
                     <svg viewBox="0 0 28 28" fill="none">
                         <circle cx="14" cy="14" r="10.5" stroke="currentColor" stroke-width="1.5"/>
@@ -40,12 +40,11 @@
                 </span>
             </a>
 
-            <nav class="main-nav" id="mainNav" aria-label="Main navigation">
-                <a href="#home">Home</a>
-                <a href="#destinations">Destinations</a>
-                <a href="#packages">Packages</a>
-                <a href="#upcoming">Upcoming Tours</a>
-                <a href="#my-bookings">My Bookings</a>
+            <nav class="main-nav" id="mainNav" aria-label="Primary services">
+                <a href="#/tour" data-service="tour" class="active" aria-current="page">Tour</a>
+                <a href="#/hotel" data-service="hotel">Hotel</a>
+                <a href="#/restaurant" data-service="restaurant">Restaurant</a>
+                <a href="#/taxi" data-service="taxi">Taxi</a>
             </nav>
 
             <div class="nav-actions">
@@ -66,7 +65,6 @@
                     </svg>
                 </button>
                 <button type="button" class="btn btn-secondary btn-sm nav-account-btn" id="headerAccountBtn">Sign In</button>
-                <button type="button" class="btn btn-primary btn-sm nav-book-btn" id="headerBookBtn">Book a Tour</button>
                 <button type="button" class="icon-btn mobile-menu-btn" id="mobileMenuBtn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="mainNav">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                         <line x1="3" y1="7" x2="21" y2="7"></line>
@@ -79,199 +77,379 @@
     </header>
 
     <main>
-        <!-- Hero Section -->
-        <section class="hero" id="home" aria-label="Welcome to Ethiopia Journeys">
-            <img class="hero-bg" src="../assets/images/simien-mountains.jpg" alt="Sweeping golden-hour escarpments of the Simien Mountains in Ethiopia">
-            <div class="hero-overlay" aria-hidden="true"></div>
-
-            <div class="container hero-content">
-                <span class="hero-eyebrow">Curated Small-Group Journeys &middot; Ethiopia</span>
-                <h1>Discover Ethiopia&rsquo;s timeless highlands, heritage &amp; living culture.</h1>
-                <p class="hero-lead">
-                    Guided expeditions to rock-hewn Lalibela, the dramatic Simien escarpments, walled Harar Jugol, and tranquil Lake Tana — crafted by licensed local experts.
-                </p>
-
-                <!-- Floating Search Bar -->
-                <form class="hero-search" id="heroSearchForm" role="search" aria-label="Search tours and destinations">
-                    <label class="hero-search-field" for="heroSearchInput">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <circle cx="11" cy="11" r="7"></circle>
-                            <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
-                        </svg>
-                        <input
-                            type="search"
-                            id="heroSearchInput"
-                            placeholder="Search Lalibela, Simien, Harar, trekking..."
-                            autocomplete="off"
-                        >
-                    </label>
-                    <button type="submit" class="btn btn-gold">Explore Tours</button>
-                </form>
-
-                <!-- Live Trust Stats -->
-                <div class="hero-stats" id="heroStats">
-                    <div class="hero-stat"><strong id="heroDestCount">0</strong><span>Curated Destinations</span></div>
-                    <div class="hero-stat"><strong id="heroPkgCount">0</strong><span>Tour Packages</span></div>
-                    <div class="hero-stat"><strong id="heroOpenCount">0</strong><span>Upcoming Departures</span></div>
-                    <div class="hero-stat"><strong id="heroGuideCount">0</strong><span>Local Guides</span></div>
+        <!-- ================================================================
+             WORKSPACE 1: TOUR (GROUP 5 — LIVE)
+             ================================================================ -->
+        <div class="portal-workspace" id="workspace-tour" data-workspace="tour">
+            <!-- Contextual Tour Secondary Navigation -->
+            <div class="subnav-bar" id="tourSubNav" role="navigation" aria-label="Tour services">
+                <div class="container subnav-inner">
+                    <div class="subnav-links">
+                        <a href="#/tour/overview" data-tour-tab="overview" class="active" aria-current="page">Overview</a>
+                        <a href="#/tour/destinations" data-tour-tab="destinations">Destinations</a>
+                        <a href="#/tour/packages" data-tour-tab="packages">Tour Packages</a>
+                        <a href="#/tour/upcoming" data-tour-tab="upcoming">Upcoming Tours</a>
+                        <a href="#/tour/bookings" data-tour-tab="bookings">My Tour Bookings</a>
+                    </div>
+                    <button type="button" class="btn btn-primary btn-sm subnav-cta" id="headerBookBtn">Book a Tour</button>
                 </div>
             </div>
-        </section>
 
-        <!-- Featured Destinations Section -->
-        <section class="section" id="destinations" aria-labelledby="destSectionTitle">
-            <div class="container">
-                <div class="section-head">
-                    <div>
-                        <span class="eyebrow">Where We Travel</span>
-                        <h2 id="destSectionTitle">Featured Destinations</h2>
-                        <p class="section-sub">Loaded live from the Group 5 tour catalog. Filter by region or search to explore.</p>
-                    </div>
-                    <div class="section-tools">
-                        <select id="destRegionSelect" class="input-select" aria-label="Filter destinations by region">
-                            <option value="all">All Regions</option>
-                        </select>
-                        <button type="button" class="btn btn-ghost btn-sm" id="clearSearchBtn" hidden>Clear Search</button>
-                    </div>
-                </div>
+            <!-- Tour Panel: Overview -->
+            <div class="tour-panel" data-tour-panel="overview">
+                <!-- Hero Section -->
+                <section class="hero" id="home" aria-label="Welcome to Ethiopia Journeys">
+                    <img class="hero-bg" src="../assets/images/simien-mountains.jpg" alt="Sweeping golden-hour escarpments of the Simien Mountains in Ethiopia">
+                    <div class="hero-overlay" aria-hidden="true"></div>
 
-                <div class="search-notice" id="searchActiveNotice" hidden></div>
-                <div class="destinations-grid" id="touristDestinationsGrid"></div>
+                    <div class="container hero-content">
+                        <span class="hero-eyebrow">Curated Small-Group Journeys &middot; Ethiopia</span>
+                        <h1>Discover Ethiopia&rsquo;s timeless highlands, heritage &amp; living culture.</h1>
+                        <p class="hero-lead">
+                            Guided expeditions to rock-hewn Lalibela, the dramatic Simien escarpments, walled Harar Jugol, and tranquil Lake Tana — crafted by licensed local experts.
+                        </p>
+
+                        <!-- Floating Search Bar -->
+                        <form class="hero-search" id="heroSearchForm" role="search" aria-label="Search tours and destinations">
+                            <label class="hero-search-field" for="heroSearchInput">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="11" cy="11" r="7"></circle>
+                                    <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+                                </svg>
+                                <input
+                                    type="search"
+                                    id="heroSearchInput"
+                                    placeholder="Search Lalibela, Simien, Harar, trekking..."
+                                    autocomplete="off"
+                                >
+                            </label>
+                            <button type="submit" class="btn btn-gold">Explore Tours</button>
+                        </form>
+
+                        <!-- Live Trust Stats -->
+                        <div class="hero-stats" id="heroStats">
+                            <div class="hero-stat"><strong id="heroDestCount">0</strong><span>Curated Destinations</span></div>
+                            <div class="hero-stat"><strong id="heroPkgCount">0</strong><span>Tour Packages</span></div>
+                            <div class="hero-stat"><strong id="heroOpenCount">0</strong><span>Upcoming Departures</span></div>
+                            <div class="hero-stat"><strong id="heroGuideCount">0</strong><span>Local Guides</span></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Live Four-Service Integration Status Strip -->
+                <section class="status-strip-section" aria-label="Service integration status">
+                    <div class="container">
+                        <div class="service-status-strip" id="serviceStatusStrip"></div>
+                    </div>
+                </section>
+
+                <!-- Unified Platform Home Highlights -->
+                <section class="section section-alt" id="platform-overview" aria-labelledby="platformOverviewTitle">
+                    <div class="container">
+                        <div class="section-head">
+                            <div>
+                                <span class="eyebrow">Unified Tourism Platform</span>
+                                <h2 id="platformOverviewTitle">Plan Your Complete Ethiopian Journey</h2>
+                                <p class="section-sub">Four independent group services in one portal. Tours load live from Group 5; partner services display clearly marked demo data until their APIs are provided.</p>
+                            </div>
+                        </div>
+                        <div class="platform-overview-grid">
+                            <article class="overview-card" id="homeFeaturedTour"></article>
+                            <article class="overview-card" id="homeFeaturedHotel"></article>
+                            <article class="overview-card" id="homeFeaturedRestaurant"></article>
+                            <article class="overview-card" id="homeFeaturedTransport"></article>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Why Choose Us -->
+                <section class="section section-forest" aria-labelledby="whyUsTitle">
+                    <div class="container">
+                        <div class="section-head section-head-center">
+                            <span class="eyebrow eyebrow-gold">The Group 5 Difference</span>
+                            <h2 id="whyUsTitle">Thoughtful travel, rooted in local expertise.</h2>
+                        </div>
+
+                        <div class="benefits-grid">
+                            <article class="benefit-card">
+                                <span class="benefit-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M5.5 21a6.5 6.5 0 0 1 13 0"></path></svg>
+                                </span>
+                                <h3>Licensed Local Guides</h3>
+                                <p>Travel with multilingual Ethiopian historians, trekkers, and conservation educators matched to each route.</p>
+                            </article>
+
+                            <article class="benefit-card">
+                                <span class="benefit-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.9 6.2L22 9.2l-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 7.1-1z"></path></svg>
+                                </span>
+                                <h3>Small-Group Comfort</h3>
+                                <p>Thoughtfully capped departures protect heritage sites, trail serenity, and personalized guide attention.</p>
+                            </article>
+
+                            <article class="benefit-card">
+                                <span class="benefit-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                                </span>
+                                <h3>Live Seat Capacity</h3>
+                                <p>Every reservation validates real-time seats against our shared schedule store to prevent overbooking.</p>
+                            </article>
+
+                            <article class="benefit-card">
+                                <span class="benefit-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+                                </span>
+                                <h3>Community-Centered</h3>
+                                <p>Routes highlight local cooperatives, coffee traditions, and regional hospitality across Ethiopia.</p>
+                            </article>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Traveler Testimonials (Clearly Marked Demo Content) -->
+                <section class="section section-alt" aria-labelledby="testimonialsTitle">
+                    <div class="container">
+                        <div class="section-head">
+                            <div>
+                                <span class="eyebrow">Demo Guest Stories</span>
+                                <h2 id="testimonialsTitle">Traveler Reflections</h2>
+                                <p class="section-sub">Fictional sample reviews displayed for prototype demonstration.</p>
+                            </div>
+                        </div>
+
+                        <div class="testimonials-grid">
+                            <blockquote class="testimonial-card">
+                                <span class="demo-pill">Demo Review</span>
+                                <p>&ldquo;Standing above Bet Giyorgis at golden hour while our guide unpacked centuries of craftsmanship was unforgettable. Every day flowed seamlessly.&rdquo;</p>
+                                <footer>
+                                    <strong>Elena R.</strong>
+                                    <span>Northern Ethiopia Historical Tour</span>
+                                </footer>
+                            </blockquote>
+
+                            <blockquote class="testimonial-card">
+                                <span class="demo-pill">Demo Review</span>
+                                <p>&ldquo;The Simien Mountains trek balanced breathtaking views with relaxed pacing. Spotting gelada troops along the escarpment ridge felt like a dream.&rdquo;</p>
+                                <footer>
+                                    <strong>Marcus T.</strong>
+                                    <span>Simien Mountains Adventure</span>
+                                </footer>
+                            </blockquote>
+
+                            <blockquote class="testimonial-card">
+                                <span class="demo-pill">Demo Review</span>
+                                <p>&ldquo;Dawn on Lake Tana beside traditional reed boats was pure serenity. Everything felt authentic, respectful, and effortlessly organized.&rdquo;</p>
+                                <footer>
+                                    <strong>Amina K.</strong>
+                                    <span>Lake Tana Discovery</span>
+                                </footer>
+                            </blockquote>
+                        </div>
+                    </div>
+                </section>
             </div>
-        </section>
 
-        <!-- Popular Tour Packages Section -->
-        <section class="section section-alt" id="packages" aria-labelledby="pkgSectionTitle">
-            <div class="container">
-                <div class="section-head">
-                    <div>
-                        <span class="eyebrow">Handcrafted Itineraries</span>
-                        <h2 id="pkgSectionTitle">Popular Tour Packages</h2>
-                        <p class="section-sub">Multi-day itineraries with transparent demonstration pricing and day-by-day highlights.</p>
+            <!-- Tour Panel: Destinations -->
+            <div class="tour-panel" data-tour-panel="destinations" hidden>
+                <section class="section" id="destinations" aria-labelledby="destSectionTitle">
+                    <div class="container">
+                        <div class="section-head">
+                            <div>
+                                <span class="eyebrow">Where We Travel</span>
+                                <h2 id="destSectionTitle">Featured Destinations</h2>
+                                <p class="section-sub">Loaded live from the Group 5 tour catalog. Filter by region or search to explore.</p>
+                            </div>
+                            <div class="section-tools">
+                                <select id="destRegionSelect" class="input-select" aria-label="Filter destinations by region">
+                                    <option value="all">All Regions</option>
+                                </select>
+                                <button type="button" class="btn btn-ghost btn-sm" id="clearSearchBtn" hidden>Clear Search</button>
+                            </div>
+                        </div>
+
+                        <div class="search-notice" id="searchActiveNotice" hidden></div>
+                        <div class="destinations-grid" id="touristDestinationsGrid"></div>
                     </div>
-                </div>
-
-                <div class="packages-grid" id="touristPackagesGrid"></div>
+                </section>
             </div>
-        </section>
 
-        <!-- Upcoming & Available Departures Section -->
-        <section class="section" id="upcoming" aria-labelledby="upcomingSectionTitle">
-            <div class="container">
-                <div class="section-head">
-                    <div>
-                        <span class="eyebrow">Live Departure Calendar</span>
-                        <h2 id="upcomingSectionTitle">Upcoming Available Tours</h2>
-                        <p class="section-sub">Only open <strong>Upcoming</strong> and <strong>Ongoing</strong> departures with available seats can be reserved.</p>
+            <!-- Tour Panel: Tour Packages -->
+            <div class="tour-panel" data-tour-panel="packages" hidden>
+                <section class="section" id="packages" aria-labelledby="pkgSectionTitle">
+                    <div class="container">
+                        <div class="section-head">
+                            <div>
+                                <span class="eyebrow">Handcrafted Itineraries</span>
+                                <h2 id="pkgSectionTitle">Popular Tour Packages</h2>
+                                <p class="section-sub">Multi-day itineraries with transparent demonstration pricing and day-by-day highlights.</p>
+                            </div>
+                        </div>
+
+                        <div class="packages-grid" id="touristPackagesGrid"></div>
                     </div>
-                </div>
-
-                <div class="departures-list" id="touristSchedulesList"></div>
+                </section>
             </div>
-        </section>
 
-        <!-- Why Choose Us -->
-        <section class="section section-forest" aria-labelledby="whyUsTitle">
-            <div class="container">
-                <div class="section-head section-head-center">
-                    <span class="eyebrow eyebrow-gold">The Group 5 Difference</span>
-                    <h2 id="whyUsTitle">Thoughtful travel, rooted in local expertise.</h2>
-                </div>
+            <!-- Tour Panel: Upcoming Tours -->
+            <div class="tour-panel" data-tour-panel="upcoming" hidden>
+                <section class="section" id="upcoming" aria-labelledby="upcomingSectionTitle">
+                    <div class="container">
+                        <div class="section-head">
+                            <div>
+                                <span class="eyebrow">Live Departure Calendar</span>
+                                <h2 id="upcomingSectionTitle">Upcoming Available Tours</h2>
+                                <p class="section-sub">Only open <strong>Upcoming</strong> departures with available seats can be reserved.</p>
+                            </div>
+                        </div>
 
-                <div class="benefits-grid">
-                    <article class="benefit-card">
-                        <span class="benefit-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M5.5 21a6.5 6.5 0 0 1 13 0"></path></svg>
-                        </span>
-                        <h3>Licensed Local Guides</h3>
-                        <p>Travel with multilingual Ethiopian historians, trekkers, and conservation educators matched to each route.</p>
-                    </article>
-
-                    <article class="benefit-card">
-                        <span class="benefit-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.9 6.2L22 9.2l-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 7.1-1z"></path></svg>
-                        </span>
-                        <h3>Small-Group Comfort</h3>
-                        <p>Thoughtfully capped departures protect heritage sites, trail serenity, and personalized guide attention.</p>
-                    </article>
-
-                    <article class="benefit-card">
-                        <span class="benefit-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                        </span>
-                        <h3>Live Seat Capacity</h3>
-                        <p>Every reservation validates real-time seats against our shared schedule store to prevent overbooking.</p>
-                    </article>
-
-                    <article class="benefit-card">
-                        <span class="benefit-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
-                        </span>
-                        <h3>Community-Centered</h3>
-                        <p>Routes highlight local cooperatives, coffee traditions, and regional hospitality across Ethiopia.</p>
-                    </article>
-                </div>
-            </div>
-        </section>
-
-        <!-- Traveler Testimonials (Clearly Marked Demo Content) -->
-        <section class="section section-alt" aria-labelledby="testimonialsTitle">
-            <div class="container">
-                <div class="section-head">
-                    <div>
-                        <span class="eyebrow">Demo Guest Stories</span>
-                        <h2 id="testimonialsTitle">Traveler Reflections</h2>
-                        <p class="section-sub">Fictional sample reviews displayed for prototype demonstration.</p>
+                        <div class="departures-list" id="touristSchedulesList"></div>
                     </div>
-                </div>
-
-                <div class="testimonials-grid">
-                    <blockquote class="testimonial-card">
-                        <span class="demo-pill">Demo Review</span>
-                        <p>&ldquo;Standing above Bet Giyorgis at golden hour while our guide unpacked centuries of craftsmanship was unforgettable. Every day flowed seamlessly.&rdquo;</p>
-                        <footer>
-                            <strong>Elena R.</strong>
-                            <span>Northern Ethiopia Historical Tour</span>
-                        </footer>
-                    </blockquote>
-
-                    <blockquote class="testimonial-card">
-                        <span class="demo-pill">Demo Review</span>
-                        <p>&ldquo;The Simien Mountains trek balanced breathtaking views with relaxed pacing. Spotting gelada troops along the escarpment ridge felt like a dream.&rdquo;</p>
-                        <footer>
-                            <strong>Marcus T.</strong>
-                            <span>Simien Mountains Adventure</span>
-                        </footer>
-                    </blockquote>
-
-                    <blockquote class="testimonial-card">
-                        <span class="demo-pill">Demo Review</span>
-                        <p>&ldquo;Dawn on Lake Tana beside traditional reed boats was pure serenity. Everything felt authentic, respectful, and effortlessly organized.&rdquo;</p>
-                        <footer>
-                            <strong>Amina K.</strong>
-                            <span>Lake Tana Discovery</span>
-                        </footer>
-                    </blockquote>
-                </div>
+                </section>
             </div>
-        </section>
 
-        <!-- My Bookings (Authenticated Tourist History) -->
-        <section class="section" id="my-bookings" aria-labelledby="myBookingsTitle">
-            <div class="container">
-                <div class="section-head">
-                    <div>
-                        <span class="eyebrow">Private Traveler Account</span>
-                        <h2 id="myBookingsTitle">My Bookings</h2>
-                        <p class="section-sub">View your reservations, payment summaries, and cancel eligible upcoming departures before their departure date.</p>
+            <!-- Tour Panel: My Tour Bookings -->
+            <div class="tour-panel" data-tour-panel="bookings" hidden>
+                <section class="section" id="my-bookings" aria-labelledby="myBookingsTitle">
+                    <div class="container">
+                        <div class="section-head">
+                            <div>
+                                <span class="eyebrow">Private Traveler Account &middot; Group 5 Live Bookings</span>
+                                <h2 id="myBookingsTitle">My Tour Bookings</h2>
+                                <p class="section-sub">View your real Group 5 tour reservations, payment summaries, and pre-departure cancellations. Partner hotel, restaurant, and ride reservations are not combined here.</p>
+                            </div>
+                            <div class="section-tools" id="myBookingsTools" hidden>
+                                <button type="button" class="btn btn-secondary btn-sm" id="refreshMyBookingsBtn">Refresh</button>
+                            </div>
+                        </div>
+                        <div id="myBookingsContainer"></div>
                     </div>
-                    <div class="section-tools" id="myBookingsTools" hidden>
-                        <button type="button" class="btn btn-secondary btn-sm" id="refreshMyBookingsBtn">Refresh</button>
-                    </div>
-                </div>
-                <div id="myBookingsContainer"></div>
+                </section>
             </div>
-        </section>
+        </div>
+
+        <!-- ================================================================
+             WORKSPACE 2: HOTEL (GROUP 2 — MOCK DATA / DEMO)
+             ================================================================ -->
+        <div class="portal-workspace" id="workspace-hotel" data-workspace="hotel" hidden>
+            <section class="section" id="hotels" aria-labelledby="hotelsSectionTitle">
+                <div class="container">
+                    <div class="section-head">
+                        <div>
+                            <span class="eyebrow">Group 2 &middot; Hotel Management &middot; Demo Preview</span>
+                            <h2 id="hotelsSectionTitle">Hotels &amp; Stays</h2>
+                            <p class="section-sub">Browse rooms, amenities, and indicative nightly rates across Ethiopia. Read-only preview until Group 2 provides its live API.</p>
+                        </div>
+                        <div class="partner-tools">
+                            <input type="search" id="hotelSearchInput" class="partner-search-input" placeholder="Search hotels or amenities..." aria-label="Search hotels">
+                            <select id="hotelCitySelect" class="input-select" aria-label="Filter hotels by city">
+                                <option value="all">All Cities</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="hotelsSourceBanner" hidden></div>
+                    <div class="partner-grid" id="hotelsGrid"></div>
+                </div>
+            </section>
+        </div>
+
+        <!-- ================================================================
+             WORKSPACE 3: RESTAURANT (GROUP 1 — MOCK DATA / DEMO)
+             ================================================================ -->
+        <div class="portal-workspace" id="workspace-restaurant" data-workspace="restaurant" hidden>
+            <section class="section" id="restaurants" aria-labelledby="restaurantsSectionTitle">
+                <div class="container">
+                    <div class="section-head">
+                        <div>
+                            <span class="eyebrow">Group 1 &middot; Restaurant Management &middot; Demo Preview</span>
+                            <h2 id="restaurantsSectionTitle">Restaurants &amp; Dining</h2>
+                            <p class="section-sub">Explore Ethiopian cuisines, sample menus, opening hours, and price ranges. Read-only preview until Group 1 provides its live API.</p>
+                        </div>
+                        <div class="partner-tools">
+                            <input type="search" id="restaurantSearchInput" class="partner-search-input" placeholder="Search restaurants or cuisine..." aria-label="Search restaurants">
+                            <select id="restaurantCitySelect" class="input-select" aria-label="Filter restaurants by city">
+                                <option value="all">All Cities</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="restaurantsSourceBanner" hidden></div>
+                    <div class="partner-grid" id="restaurantsGrid"></div>
+                </div>
+            </section>
+        </div>
+
+        <!-- ================================================================
+             WORKSPACE 4: TAXI (GROUP 3 — MOCK DATA / DEMO)
+             ================================================================ -->
+        <div class="portal-workspace" id="workspace-taxi" data-workspace="taxi" hidden>
+            <section class="section" id="transportation" aria-labelledby="transportSectionTitle">
+                <div class="container">
+                    <div class="section-head">
+                        <div>
+                            <span class="eyebrow">Group 3 &middot; Taxi &amp; Transportation &middot; Demo Preview</span>
+                            <h2 id="transportSectionTitle">Transportation &amp; Transfers</h2>
+                            <p class="section-sub">Compare vehicles, routes, and estimated demo fares for airport and highland transfers. Read-only preview until Group 3 provides its live API.</p>
+                        </div>
+                        <div class="partner-tools">
+                            <input type="search" id="transportSearchInput" class="partner-search-input" placeholder="Search route or vehicle..." aria-label="Search transportation">
+                            <select id="transportTypeSelect" class="input-select" aria-label="Filter transportation by vehicle type">
+                                <option value="all">All Vehicles</option>
+                                <option value="Sedan">Sedan</option>
+                                <option value="SUV 4x4">SUV 4x4</option>
+                                <option value="Minivan">Minivan</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="transportSourceBanner" hidden></div>
+
+                    <div class="fare-estimator-card">
+                        <div class="overview-meta">
+                            <strong>Quick Fare Estimator</strong>
+                            <span class="demo-data-pill">DEMO DATA</span>
+                        </div>
+                        <form id="fareEstimatorForm" class="fare-estimator-form">
+                            <div class="form-group">
+                                <label for="farePickupInput">Pickup Area</label>
+                                <input type="text" id="farePickupInput" class="input-control" placeholder="e.g., Bole, Gondar, Lalibela">
+                            </div>
+                            <div class="form-group">
+                                <label for="fareDestInput">Destination Area</label>
+                                <input type="text" id="fareDestInput" class="input-control" placeholder="e.g., City Center, Simien">
+                            </div>
+                            <div class="form-group">
+                                <label for="farePaxInput">Passengers</label>
+                                <input type="number" id="farePaxInput" class="input-control" min="1" max="15" value="2">
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-sm">Estimate Fare</button>
+                        </form>
+                        <div id="fareEstimateResult" class="fare-result" hidden></div>
+                    </div>
+
+                    <div class="partner-grid" id="transportGrid"></div>
+                </div>
+            </section>
+        </div>
+
+        <!-- ================================================================
+             WORKSPACE 5: UNIFIED TOURIST ACCOUNT DASHBOARD (STAGE C)
+             ================================================================ -->
+        <div class="portal-workspace" id="workspace-account" data-workspace="account" hidden>
+            <section class="section" id="my-profile" aria-labelledby="myProfileSectionTitle">
+                <div class="container">
+                    <div class="section-head">
+                        <div>
+                            <span class="eyebrow">Unified Traveler Account</span>
+                            <h2 id="myProfileSectionTitle">My Account Dashboard</h2>
+                            <p class="section-sub">One central Group 5 account across the four-service platform. Live tour bookings are backed by Group 5; partner service bookings will connect once Groups 1&ndash;3 provide their APIs.</p>
+                        </div>
+                        <div class="section-tools">
+                            <a href="#/tour/bookings" class="btn btn-secondary btn-sm">All Tour Bookings</a>
+                        </div>
+                    </div>
+                    <div id="myProfileContainer"></div>
+                    <div id="accountDashboardContainer" class="acct-dashboard-wrap"></div>
+                </div>
+            </section>
+        </div>
     </main>
 
     <!-- Editorial Footer -->
@@ -295,12 +473,14 @@
             </div>
 
             <div>
-                <h4>Explore</h4>
+                <h4>Services</h4>
                 <ul class="footer-links">
-                    <li><a href="#destinations">Destinations</a></li>
-                    <li><a href="#packages">Tour Packages</a></li>
-                    <li><a href="#upcoming">Upcoming Tours</a></li>
-                    <li><a href="#my-bookings">My Bookings</a></li>
+                    <li><a href="#/tour/overview">Tour (Live)</a></li>
+                    <li><a href="#/hotel">Hotel (Demo)</a></li>
+                    <li><a href="#/restaurant">Restaurant (Demo)</a></li>
+                    <li><a href="#/taxi">Taxi (Demo)</a></li>
+                    <li><a href="#/tour/bookings">My Tour Bookings</a></li>
+                    <li><a href="#/account">My Account</a></li>
                 </ul>
             </div>
 
@@ -627,6 +807,23 @@
         </div>
     </div>
 
+    <!-- Shared Read-Only Partner Details Modal (Hotels, Restaurants, Transportation) -->
+    <div class="modal-backdrop" id="partnerDetailModal" role="dialog" aria-modal="true" aria-labelledby="pdTitle" hidden>
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-hero">
+                <img id="pdHeroImg" src="../assets/images/lalibela.jpg" alt="">
+                <button type="button" class="modal-hero-close" data-close-modal="partnerDetailModal" aria-label="Close details">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+                <div class="modal-hero-text">
+                    <span class="chip-gold" id="pdKicker">Partner Service</span>
+                    <h2 id="pdTitle">Details</h2>
+                </div>
+            </div>
+            <div class="modal-body" id="pdBody"></div>
+        </div>
+    </div>
+
     <!-- Shared Toast Region -->
     <div class="toast-region" id="toastRegion" aria-live="polite"></div>
 
@@ -634,6 +831,20 @@
     <script src="../assets/js/api.js"></script>
     <script src="assets/js/auth.js"></script>
     <script src="assets/js/booking.js"></script>
+    <!-- Stage B Unified Tourism Platform Integration Modules -->
+    <script src="assets/js/integrations/config.js"></script>
+    <script src="assets/js/integrations/http-client.js"></script>
+    <script src="assets/js/integrations/service-status.js"></script>
+    <script src="assets/js/integrations/mocks/restaurants.mock.js"></script>
+    <script src="assets/js/integrations/mocks/hotels.mock.js"></script>
+    <script src="assets/js/integrations/mocks/transportation.mock.js"></script>
+    <script src="assets/js/integrations/tours.service.js"></script>
+    <script src="assets/js/integrations/restaurants.service.js"></script>
+    <script src="assets/js/integrations/hotels.service.js"></script>
+    <script src="assets/js/integrations/transportation.service.js"></script>
+    <!-- Stage C Partner Discovery UI + Milestone 27 Hash Router + Core Portal Controller -->
+    <script src="assets/js/partner-sections.js"></script>
+    <script src="assets/js/router.js"></script>
     <script src="assets/js/app.js"></script>
 </body>
 </html>

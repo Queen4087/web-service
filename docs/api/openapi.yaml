@@ -1,0 +1,940 @@
+openapi: 3.0.3
+info:
+  title: Group 5 Tour Management — Public & Tourist REST API
+  version: 1.0.0
+  description: |
+    Verified OpenAPI 3.0.3 specification for the externally consumable public
+    catalog endpoints and dedicated tourist self-service endpoints of the
+    Group 5 Tour Management System (plain PHP 8.2, PDO, MariaDB 10.4).
+
+    **Security boundary:** Internal staff management endpoints (`/auth/*`,
+    `/destinations`, `/packages`, `/guides`, `/schedules`, `/bookings`,
+    `/payments`, `/users`, `/reports/*`) are intentionally excluded from this
+    specification. They require staff session authentication (`G5_TOUR_SESSID`)
+    and server-side RBAC.
+
+    **Tourist authentication:** Uses browser-managed `HttpOnly` cookie
+    `G5_TOURIST_SESSID`, completely isolated from staff sessions. All
+    state-changing tourist requests (including registration, login, and logout)
+    require `X-CSRF-Token` obtained from `GET /api/v1/tourist/auth/csrf`.
+servers:
+  - url: http://localhost/group5-tour-management/backend/public
+    description: Local XAMPP Apache development base URL (placeholder)
+  - url: https://api.example.com
+    description: Production HTTPS deployment (PENDING DEPLOYMENT URL)
+tags:
+  - name: Health
+    description: Service and database health check
+  - name: Public Catalog
+    description: Read-only active catalog endpoints safe for partner groups (Groups 1, 2, 3) and the Tourist Portal
+  - name: Tourist Auth
+    description: Isolated tourist authentication, CSRF bootstrap, profile, and password management
+  - name: Tourist Bookings
+    description: Authenticated tourist self-service reservation management
+paths:
+  /api/v1/health:
+    get:
+      tags: [Health]
+      summary: Check API and database health
+      operationId: getHealth
+      responses:
+        "200":
+          description: API is running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/public/destinations:
+    get:
+      tags: [Public Catalog]
+      summary: List active public destinations
+      description: Returns only `Active` destinations with public fields and active package counts.
+      operationId: listPublicDestinations
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - name: search
+          in: query
+          schema: { type: string }
+          description: Case-insensitive substring filter across name, city, region, and short description.
+        - name: region
+          in: query
+          schema: { type: string }
+          description: Exact region name filter.
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [name, city, region, package_count]
+            default: name
+        - $ref: "#/components/parameters/SortOrderAsc"
+      responses:
+        "200":
+          description: Public destinations retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicDestinationsResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/public/packages:
+    get:
+      tags: [Public Catalog]
+      summary: List active public tour packages
+      description: Returns only `Active` packages with ordered destination summaries and itinerary counts.
+      operationId: listPublicPackages
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [name, price, duration_days, max_participants]
+            default: name
+        - $ref: "#/components/parameters/SortOrderAsc"
+      responses:
+        "200":
+          description: Public tour packages retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicPackagesResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/public/packages/{id}:
+    get:
+      tags: [Public Catalog]
+      summary: Get active tour package details
+      description: Returns one `Active` package with destinations, day-by-day itinerary, and up to 50 eligible upcoming open schedules.
+      operationId: getPublicPackage
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, maxLength: 64 }
+      responses:
+        "200":
+          description: Public package retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicPackageDetailResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/public/schedules:
+    get:
+      tags: [Public Catalog]
+      summary: List open upcoming tour schedules
+      description: |
+        Returns only `Upcoming`, non-past (`departure_date >= today`), non-full
+        schedules belonging to `Active` packages. Guide entries expose strictly
+        public profile fields (no email, phone, `user_id`, or internal notes).
+      operationId: listPublicSchedules
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - name: package_id
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+          description: Substring match on package name or linked destination name.
+        - name: date_from
+          in: query
+          schema: { type: string, format: date }
+        - name: date_to
+          in: query
+          schema: { type: string, format: date }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [departure_date, return_date, price, available_spaces]
+            default: departure_date
+        - $ref: "#/components/parameters/SortOrderAsc"
+      responses:
+        "200":
+          description: Available schedules retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicSchedulesResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/tourist/auth/csrf:
+    get:
+      tags: [Tourist Auth]
+      summary: Issue tourist CSRF token
+      description: Returns the session-scoped tourist CSRF token stored under `_tourist_csrf_token` and sets `G5_TOURIST_SESSID`.
+      operationId: getTouristCsrf
+      responses:
+        "200":
+          description: CSRF token issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CsrfResponse"
+  /api/v1/tourist/auth/register:
+    post:
+      tags: [Tourist Auth]
+      summary: Register a new tourist account
+      operationId: registerTourist
+      security:
+        - TouristCsrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TouristRegisterRequest"
+      responses:
+        "201":
+          description: Tourist registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TouristResponse"
+        "403":
+          $ref: "#/components/responses/CsrfMismatch"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/tourist/auth/login:
+    post:
+      tags: [Tourist Auth]
+      summary: Sign in as a tourist
+      description: |
+        Authenticates against `tourists`, regenerates session ID, rotates the
+        tourist CSRF token, and enforces independent fixed-window rate limiting
+        (defaults: 5 failed attempts per email-hash+IP and 20 per IP in 900s).
+      operationId: loginTourist
+      security:
+        - TouristCsrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TouristLoginRequest"
+      responses:
+        "200":
+          description: Login successful (returns rotated `csrf_token`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TouristLoginResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Inactive account or CSRF mismatch
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/tourist/auth/logout:
+    post:
+      tags: [Tourist Auth]
+      summary: Sign out and destroy tourist session
+      operationId: logoutTourist
+      security:
+        - TouristCsrfHeader: []
+      responses:
+        "200":
+          description: Logout successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogoutResponse"
+        "403":
+          $ref: "#/components/responses/CsrfMismatch"
+  /api/v1/tourist/auth/me:
+    get:
+      tags: [Tourist Auth]
+      summary: Get authenticated tourist profile
+      operationId: getTouristMe
+      security:
+        - TouristSessionCookie: []
+      responses:
+        "200":
+          description: Authenticated tourist returned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TouristMeResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    put:
+      tags: [Tourist Auth]
+      summary: Update authenticated tourist profile
+      operationId: updateTouristMe
+      security:
+        - TouristSessionCookie: []
+          TouristCsrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TouristProfileUpdateRequest"
+      responses:
+        "200":
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TouristResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfMismatch"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/tourist/auth/change-password:
+    post:
+      tags: [Tourist Auth]
+      summary: Change tourist password and revoke all active sessions
+      description: Atomically increments `tourists.session_version` and destroys the current session. Re-authentication is required.
+      operationId: changeTouristPassword
+      security:
+        - TouristSessionCookie: []
+          TouristCsrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TouristChangePasswordRequest"
+      responses:
+        "200":
+          description: Password changed; re-authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangePasswordResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfMismatch"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/tourist/bookings:
+    get:
+      tags: [Tourist Bookings]
+      summary: List bookings owned by authenticated tourist
+      operationId: listTouristBookings
+      security:
+        - TouristSessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+        - name: booking_status
+          in: query
+          schema:
+            type: string
+            enum: [Pending, Confirmed, Completed, Cancelled]
+        - name: payment_status
+          in: query
+          schema:
+            type: string
+            enum: [Unpaid, Partially Paid, Paid, Refunded]
+        - name: date_from
+          in: query
+          schema: { type: string, format: date }
+        - name: date_to
+          in: query
+          schema: { type: string, format: date }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [id, booking_date, participants, total_amount, booking_status, payment_status, departure_date, created_at, updated_at]
+            default: created_at
+        - name: order
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        "200":
+          description: Owned bookings retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TouristBookingsListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    post:
+      tags: [Tourist Bookings]
+      summary: Create a tour booking for the authenticated tourist
+      description: |
+        Server computes authoritative pricing from `tour_packages.price`,
+        snapshots identity fields from `tourists`, enforces capacity under a
+        `FOR UPDATE` lock, and creates the booking as `Pending` / `Unpaid`.
+      operationId: createTouristBooking
+      security:
+        - TouristSessionCookie: []
+          TouristCsrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TouristCreateBookingRequest"
+      responses:
+        "201":
+          description: Booking created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TouristBookingDetailResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfMismatch"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/tourist/bookings/{id}:
+    get:
+      tags: [Tourist Bookings]
+      summary: Get one owned tourist booking
+      description: Returns 404 identically for nonexistent, staff-only, or another tourist's booking.
+      operationId: getTouristBooking
+      security:
+        - TouristSessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, maxLength: 64 }
+      responses:
+        "200":
+          description: Booking retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TouristBookingDetailResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/tourist/bookings/{id}/cancel:
+    post:
+      tags: [Tourist Bookings]
+      summary: Cancel an owned pre-departure booking
+      description: |
+        Allowed only for `Pending` or `Confirmed` bookings on `Upcoming`
+        schedules strictly before `departure_date`. Releases seats atomically
+        without modifying `booking_payments`.
+      operationId: cancelTouristBooking
+      security:
+        - TouristSessionCookie: []
+          TouristCsrfHeader: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, maxLength: 64 }
+      responses:
+        "200":
+          description: Booking cancelled and seats released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TouristCancelBookingResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/CsrfMismatch"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+components:
+  securitySchemes:
+    TouristSessionCookie:
+      type: apiKey
+      in: cookie
+      name: G5_TOURIST_SESSID
+      description: HttpOnly, SameSite=Lax (Secure in production) tourist session cookie. Separate from staff cookie `G5_TOUR_SESSID`.
+    TouristCsrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Session-scoped tourist CSRF token retrieved from `GET /api/v1/tourist/auth/csrf` (and rotated on login).
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PerPage:
+      name: per_page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 12 }
+    SortOrderAsc:
+      name: order
+      in: query
+      schema:
+        type: string
+        enum: [asc, desc]
+        default: asc
+  responses:
+    BadRequest:
+      description: Invalid request syntax or parameter
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Unauthorized:
+      description: Missing, expired, or revoked authentication
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    CsrfMismatch:
+      description: Invalid or missing CSRF token
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: { type: boolean, example: false }
+              message: { type: string, example: "Invalid or missing CSRF token. Please refresh and try again." }
+              data:
+                type: object
+                properties:
+                  code: { type: string, example: csrf_mismatch }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Conflict:
+      description: State or uniqueness conflict
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    ValidationError:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: { type: boolean, example: false }
+              message: { type: string, example: "Validation failed." }
+              data:
+                type: object
+                properties:
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items: { type: string }
+    TooManyRequests:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          description: Seconds until the fixed window unlocks
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success: { type: boolean, example: false }
+        message: { type: string }
+        data:
+          nullable: true
+          type: object
+          additionalProperties: true
+    Pagination:
+      type: object
+      properties:
+        page: { type: integer, example: 1 }
+        per_page: { type: integer, example: 12 }
+        total: { type: integer, example: 8 }
+        total_pages: { type: integer, example: 1 }
+        has_next: { type: boolean, example: false }
+        has_prev: { type: boolean, example: false }
+    HealthResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string, example: "Tour Management API is running" }
+        data:
+          type: object
+          properties:
+            version: { type: string, example: "1.0.0" }
+            database: { type: string, enum: [connected, not_connected, unavailable] }
+    CsrfResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string, example: "CSRF token issued." }
+        data:
+          type: object
+          properties:
+            csrf_token: { type: string, description: "64-char hex token (redacted placeholder)" }
+    PublicDestination:
+      type: object
+      properties:
+        id: { type: string, example: "dest-lalibela" }
+        name: { type: string, example: "Lalibela" }
+        city: { type: string, example: "Lalibela" }
+        region: { type: string, example: "Amhara Region" }
+        short_description: { type: string }
+        full_description: { type: string }
+        image_path: { type: string }
+        image_alt: { type: string, nullable: true }
+        package_count: { type: integer, example: 1 }
+    PublicDestinationsResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/PublicDestination" }
+            regions:
+              type: array
+              items: { type: string }
+            pagination: { $ref: "#/components/schemas/Pagination" }
+    PackageDestinationSummary:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        city: { type: string }
+        region: { type: string }
+        image_path: { type: string }
+        stop_order: { type: integer }
+    PublicPackage:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        short_description: { type: string }
+        full_description: { type: string }
+        cover_image: { type: string }
+        duration_days: { type: integer }
+        price: { type: number, format: float }
+        max_participants: { type: integer }
+        destinations:
+          type: array
+          items: { $ref: "#/components/schemas/PackageDestinationSummary" }
+        destination_count: { type: integer }
+        itinerary_count: { type: integer }
+    PublicPackagesResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/PublicPackage" }
+            pagination: { $ref: "#/components/schemas/Pagination" }
+    PublicGuide:
+      type: object
+      description: Public-only guide fields (excludes email, phone, user_id, and internal notes).
+      properties:
+        full_name: { type: string }
+        bio: { type: string }
+        years_experience: { type: integer }
+        languages:
+          type: array
+          items: { type: string }
+        specialties:
+          type: array
+          items: { type: string }
+        profile_image: { type: string, nullable: true }
+    PublicSchedule:
+      type: object
+      properties:
+        id: { type: string }
+        package_id: { type: string }
+        departure_date: { type: string, format: date }
+        return_date: { type: string, format: date }
+        max_participants: { type: integer }
+        available_spaces: { type: integer }
+        status: { type: string, example: "Upcoming" }
+        package:
+          type: object
+          properties:
+            id: { type: string }
+            name: { type: string }
+            duration_days: { type: integer }
+            price: { type: number, format: float }
+            cover_image: { type: string }
+            max_participants: { type: integer }
+        guide: { $ref: "#/components/schemas/PublicGuide" }
+    PublicSchedulesResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/PublicSchedule" }
+            pagination: { $ref: "#/components/schemas/Pagination" }
+    PublicPackageDetailResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            package:
+              type: object
+              properties:
+                id: { type: string }
+                name: { type: string }
+                short_description: { type: string }
+                full_description: { type: string }
+                cover_image: { type: string }
+                duration_days: { type: integer }
+                price: { type: number, format: float }
+                max_participants: { type: integer }
+                destinations:
+                  type: array
+                  items: { $ref: "#/components/schemas/PackageDestinationSummary" }
+                itineraries:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      day_number: { type: integer }
+                      title: { type: string }
+                      description: { type: string }
+                      destination:
+                        nullable: true
+                        type: object
+                        properties:
+                          id: { type: string }
+                          name: { type: string }
+                          region: { type: string }
+                available_schedules:
+                  type: array
+                  items: { $ref: "#/components/schemas/PublicSchedule" }
+    Tourist:
+      type: object
+      description: Public tourist DTO (excludes password_hash and session_version).
+      properties:
+        id: { type: string, example: "tr-a1b2c3d4e5f6" }
+        full_name: { type: string }
+        email: { type: string, format: email }
+        phone: { type: string, nullable: true }
+        status: { type: string, enum: [Active, Inactive] }
+        created_at: { type: string }
+        updated_at: { type: string }
+    TouristSessionMeta:
+      type: object
+      properties:
+        expires_at: { type: string, format: date-time, nullable: true }
+        idle_timeout_seconds: { type: integer, example: 1800 }
+    TouristRegisterRequest:
+      type: object
+      required: [full_name, email, password, password_confirmation]
+      properties:
+        full_name: { type: string, minLength: 2, maxLength: 120 }
+        email: { type: string, format: email, maxLength: 191 }
+        phone: { type: string, nullable: true, minLength: 7, maxLength: 40 }
+        password: { type: string, minLength: 8, maxLength: 255, description: "Must contain at least one letter and one number." }
+        password_confirmation: { type: string }
+    TouristLoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 191 }
+        password: { type: string, maxLength: 255 }
+    TouristProfileUpdateRequest:
+      type: object
+      description: Rejects forbidden fields (`id`, `role`, `status`, `password`, `password_hash`, `password_confirmation`, `session_version`, `created_at`, `updated_at`).
+      properties:
+        full_name: { type: string, minLength: 2, maxLength: 120 }
+        email: { type: string, format: email, maxLength: 191 }
+        phone: { type: string, nullable: true, minLength: 7, maxLength: 40 }
+    TouristChangePasswordRequest:
+      type: object
+      required: [current_password, new_password, new_password_confirmation]
+      properties:
+        current_password: { type: string }
+        new_password: { type: string, minLength: 8, maxLength: 255, description: "Must contain at least one letter and one number." }
+        new_password_confirmation: { type: string }
+    TouristResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            tourist: { $ref: "#/components/schemas/Tourist" }
+    TouristLoginResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            tourist: { $ref: "#/components/schemas/Tourist" }
+            session: { $ref: "#/components/schemas/TouristSessionMeta" }
+            csrf_token: { type: string, nullable: true }
+    TouristMeResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            tourist: { $ref: "#/components/schemas/Tourist" }
+            session: { $ref: "#/components/schemas/TouristSessionMeta" }
+    LogoutResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string, example: "Logout successful." }
+        data:
+          type: object
+          properties:
+            logged_out: { type: boolean, example: true }
+    ChangePasswordResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            password_changed: { type: boolean, example: true }
+            reauthentication_required: { type: boolean, example: true }
+    TouristCreateBookingRequest:
+      type: object
+      required: [schedule_id, participants]
+      properties:
+        schedule_id: { type: string, maxLength: 64 }
+        participants: { type: integer, minimum: 1 }
+        notes: { type: string, nullable: true, maxLength: 2000 }
+    TouristBooking:
+      type: object
+      properties:
+        id: { type: string, example: "BK-2026-1010" }
+        schedule_id: { type: string }
+        customer_name: { type: string }
+        customer_email: { type: string }
+        customer_phone: { type: string }
+        participants: { type: integer }
+        booking_date: { type: string, format: date }
+        unit_price: { type: number, format: float }
+        total_amount: { type: number, format: float }
+        booking_status: { type: string, enum: [Pending, Confirmed, Completed, Cancelled] }
+        payment_status: { type: string, enum: [Unpaid, Partially Paid, Paid, Refunded] }
+        notes: { type: string, nullable: true }
+        can_cancel: { type: boolean }
+        payment_summary:
+          type: object
+          properties:
+            payments_count: { type: integer }
+            total_paid: { type: number, format: float }
+            total_refunded: { type: number, format: float }
+            net_collected: { type: number, format: float }
+            outstanding_balance: { type: number, format: float }
+        schedule:
+          type: object
+          properties:
+            id: { type: string }
+            departure_date: { type: string, format: date }
+            return_date: { type: string, format: date }
+            status: { type: string }
+        package:
+          type: object
+          properties:
+            id: { type: string }
+            name: { type: string }
+            duration_days: { type: integer }
+            price: { type: number, format: float }
+        created_at: { type: string }
+        updated_at: { type: string }
+    TouristBookingsListResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/TouristBooking" }
+            pagination: { $ref: "#/components/schemas/Pagination" }
+            filters:
+              type: object
+              properties:
+                booking_status: { type: string, nullable: true }
+                payment_status: { type: string, nullable: true }
+                date_from: { type: string, format: date, nullable: true }
+                date_to: { type: string, format: date, nullable: true }
+                sort: { type: string }
+                order: { type: string }
+    TouristBookingDetailResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            booking: { $ref: "#/components/schemas/TouristBooking" }
+    TouristCancelBookingResponse:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string, example: "Booking cancelled successfully." }
+        data:
+          type: object
+          properties:
+            booking: { $ref: "#/components/schemas/TouristBooking" }
+            cancellation:
+              type: object
+              properties:
+                previous_status: { type: string }
+                released_seats: { type: integer }
+                automatic_refund: { type: boolean, example: false }
+                refund_note: { type: string }

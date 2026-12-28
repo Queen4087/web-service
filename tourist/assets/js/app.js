@@ -13,6 +13,8 @@
     const bookingApi = window.TouristBookingApi;
     if (!api || !auth || !bookingApi) return;
 
+    const toursSvc = window.G5Integrations && window.G5Integrations.tours;
+
     const THEME_KEY = 'g5-tourist-theme';
 
     const state = {
@@ -21,6 +23,8 @@
         packages: [],
         schedules: [],
         myBookings: [],
+        bookingsLoading: false,
+        bookingsError: '',
         searchQuery: '',
         regionFilter: 'all',
         pendingCancelId: null,
@@ -82,10 +86,18 @@
     };
 
     function resolveImg(path) {
+        const fallback = '../assets/images/lalibela.jpg';
+        const sanitizer = window.G5Integrations
+            && window.G5Integrations.config
+            && typeof window.G5Integrations.config.sanitizeImageUrl === 'function'
+            ? window.G5Integrations.config.sanitizeImageUrl
+            : null;
         const raw = String(path || '').trim();
-        if (!raw) return '../assets/images/lalibela.jpg';
-        if (/^(https?:|\/|\.\.\/)/i.test(raw)) return raw;
-        return '../' + raw;
+        if (!raw) return fallback;
+        const safe = sanitizer ? sanitizer(raw, fallback) : raw;
+        if (safe === fallback && raw !== fallback) return fallback;
+        if (/^(https?:\/\/|\/|\.\.\/)/i.test(safe)) return safe;
+        return '../' + safe;
     }
 
     function fmtMoney(n) {
@@ -127,6 +139,215 @@
         }
         if (dom.myBookingsTools) {
             dom.myBookingsTools.hidden = !t;
+        }
+        renderMyProfileSection();
+    }
+
+    function renderMyProfileSection() {
+        const container = document.getElementById('myProfileContainer');
+        const dash = document.getElementById('accountDashboardContainer');
+        if (!container) return;
+        const t = auth.getCurrentTourist();
+
+        if (!t) {
+            container.innerHTML = `
+                <div class="tb-auth-callout">
+                    <div>
+                        <strong style="font-size:1.12rem;">One account for your entire Ethiopian journey</strong>
+                        <p>Sign in or create a free Group 5 traveler account to manage live tour bookings, profile details, and account security.</p>
+                    </div>
+                    <div class="tb-actions">
+                        <button type="button" class="btn btn-secondary" data-open-auth="register">Sign Up</button>
+                        <button type="button" class="btn btn-primary" data-open-auth="login">Sign In</button>
+                    </div>
+                </div>
+            `;
+            if (dash) {
+                dash.innerHTML = `
+                    <div class="acct-signedout-services" aria-label="Platform service connection overview">
+                        <div class="acct-signedout-pill">
+                            <strong>Tour Bookings</strong>
+                            <span class="live-data-pill">LIVE &middot; GROUP 5</span>
+                        </div>
+                        <div class="acct-signedout-pill">
+                            <strong>Hotel Reservations</strong>
+                            <span class="acct-status-disconnected">Not Connected</span>
+                        </div>
+                        <div class="acct-signedout-pill">
+                            <strong>Restaurant Orders</strong>
+                            <span class="acct-status-disconnected">Not Connected</span>
+                        </div>
+                        <div class="acct-signedout-pill">
+                            <strong>Taxi Ride Requests</strong>
+                            <span class="acct-status-disconnected">Not Connected</span>
+                        </div>
+                    </div>
+                `;
+            }
+            return;
+        }
+
+        const firstName = String(t.full_name || 'Traveler').trim().split(/\s+/)[0] || 'Traveler';
+        container.innerHTML = `
+            <div class="acct-welcome-banner">
+                <div>
+                    <span class="acct-welcome-eyebrow">Active Group 5 Session</span>
+                    <h3>Welcome back, ${esc(firstName)}</h3>
+                    <p>Manage your central traveler profile and monitor your activity across all four platform services.</p>
+                </div>
+                <div class="profile-panel-actions">
+                    <button type="button" class="btn btn-gold btn-sm" data-open-profile="details">Edit Profile</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-open-profile="password">Change Password</button>
+                    <button type="button" class="btn btn-danger btn-sm" id="inlineProfileLogoutBtn">Sign Out</button>
+                </div>
+            </div>
+            <div class="profile-panel-card" style="margin-top:16px;">
+                <div class="profile-summary-grid">
+                    <div><span>Full Name</span><strong>${esc(t.full_name || '—')}</strong></div>
+                    <div><span>Email Address</span><strong>${esc(t.email || '—')}</strong></div>
+                    <div><span>Phone</span><strong>${esc(t.phone || 'Not provided')}</strong></div>
+                </div>
+                <div class="profile-panel-actions">
+                    <a href="#/tour/upcoming" class="btn btn-primary btn-sm">Browse Upcoming Tours</a>
+                </div>
+            </div>
+        `;
+        renderAccountDashboard();
+    }
+
+    function renderAccountDashboard() {
+        const dash = document.getElementById('accountDashboardContainer');
+        if (!dash) return;
+        const t = auth.getCurrentTourist();
+        if (!t) return;
+
+        let tourBodyHtml = '';
+        if (state.bookingsLoading) {
+            tourBodyHtml = renderLoading('Loading your live Group 5 tour bookings...');
+        } else if (state.bookingsError) {
+            tourBodyHtml = renderError(state.bookingsError, 'bookings');
+        } else if (!state.myBookings.length) {
+            tourBodyHtml = `
+                <div class="acct-disconnected-note">
+                    <strong>No tour bookings yet.</strong> Explore live upcoming departures to make your first real Group 5 reservation.
+                </div>
+            `;
+        } else {
+            const preview = state.myBookings.slice(0, 3);
+            tourBodyHtml = `
+                <div class="acct-metric-row">
+                    <strong>${esc(state.myBookings.length)}</strong>
+                    <span>real Group 5 tour booking${state.myBookings.length === 1 ? '' : 's'}</span>
+                </div>
+                <div class="acct-booking-preview">
+                    ${preview.map((b) => {
+                        const statusCls = b.booking_status === 'Cancelled'
+                            ? 'tb-status-cancelled'
+                            : (b.booking_status === 'Confirmed' ? 'tb-status-confirmed' : 'tb-status-pending');
+                        const ps = b.payment_summary || {};
+                        const hasBalance = Number.isFinite(Number(ps.outstanding_balance)) && Number(ps.outstanding_balance) > 0;
+                        return `
+                            <article class="acct-booking-row">
+                                <div class="acct-booking-row-top">
+                                    <div>
+                                        <span class="acct-booking-ref">${esc(b.id)}</span>
+                                        <strong>${esc((b.package && b.package.name) || b.schedule_id)}</strong>
+                                    </div>
+                                    <span class="tb-status-pill ${statusCls}">${esc(b.booking_status)}</span>
+                                </div>
+                                <div class="acct-booking-meta">
+                                    <span>Departure: ${esc(fmtDate(b.schedule && b.schedule.departure_date))}</span>
+                                    <span>Total: ${esc(fmtMoney(b.total_amount))}</span>
+                                    <span>Payment: ${esc(b.payment_status || 'Unpaid')}</span>
+                                    ${hasBalance ? `<span>Balance: ${esc(fmtMoney(ps.outstanding_balance))}</span>` : ''}
+                                </div>
+                                <div class="tb-actions">
+                                    <button type="button" class="btn btn-secondary btn-sm" data-view-booking="${esc(b.id)}">View Details</button>
+                                    ${b.can_cancel ? `<button type="button" class="btn btn-danger btn-sm" data-cancel-booking="${esc(b.id)}">Cancel</button>` : ''}
+                                </div>
+                            </article>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+        }
+
+        dash.innerHTML = `
+            <div class="acct-service-grid">
+                <article class="acct-service-card is-live">
+                    <div class="acct-service-head">
+                        <div>
+                            <span class="acct-group-label">Group 5 &middot; Tour Management</span>
+                            <h3>Tour Bookings</h3>
+                        </div>
+                        <span class="live-data-pill">LIVE</span>
+                    </div>
+                    ${tourBodyHtml}
+                    <div class="acct-card-footer">
+                        <a href="#/tour/bookings" class="btn btn-secondary btn-sm">View All Bookings</a>
+                        <a href="#/tour/upcoming" class="btn btn-primary btn-sm">Book a Tour</a>
+                    </div>
+                </article>
+
+                <article class="acct-service-card">
+                    <div class="acct-service-head">
+                        <div>
+                            <span class="acct-group-label">Group 2 &middot; Hotel Management</span>
+                            <h3>Hotel Reservations</h3>
+                        </div>
+                        <span class="acct-status-disconnected">Not Connected</span>
+                    </div>
+                    <div class="acct-disconnected-note">
+                        Hotel reservations are not yet connected because Group 2 has not provided its live API and authentication contract. No reservations are created or stored here.
+                    </div>
+                    <div class="acct-card-footer">
+                        <span class="acct-booking-ref">Partner API pending</span>
+                        <a href="#/hotel" class="btn btn-secondary btn-sm">Browse Hotel Preview</a>
+                    </div>
+                </article>
+
+                <article class="acct-service-card">
+                    <div class="acct-service-head">
+                        <div>
+                            <span class="acct-group-label">Group 1 &middot; Restaurant Management</span>
+                            <h3>Restaurant Orders &amp; Bookings</h3>
+                        </div>
+                        <span class="acct-status-disconnected">Not Connected</span>
+                    </div>
+                    <div class="acct-disconnected-note">
+                        Restaurant orders and table bookings are not yet connected because Group 1 has not provided its live API and authentication contract. No orders are created or stored here.
+                    </div>
+                    <div class="acct-card-footer">
+                        <span class="acct-booking-ref">Partner API pending</span>
+                        <a href="#/restaurant" class="btn btn-secondary btn-sm">Browse Restaurant Preview</a>
+                    </div>
+                </article>
+
+                <article class="acct-service-card">
+                    <div class="acct-service-head">
+                        <div>
+                            <span class="acct-group-label">Group 3 &middot; Taxi &amp; Transportation</span>
+                            <h3>Taxi Ride Requests</h3>
+                        </div>
+                        <span class="acct-status-disconnected">Not Connected</span>
+                    </div>
+                    <div class="acct-disconnected-note">
+                        Taxi ride requests are not yet connected because Group 3 has not provided its live API and authentication contract. No ride requests are created or stored here.
+                    </div>
+                    <div class="acct-card-footer">
+                        <span class="acct-booking-ref">Partner API pending</span>
+                        <a href="#/taxi" class="btn btn-secondary btn-sm">Browse Taxi Preview</a>
+                    </div>
+                </article>
+            </div>
+        `;
+    }
+
+    const router = window.PortalRouter;
+
+    function syncActiveNav(hash) {
+        if (router && typeof router.navigate === 'function') {
+            router.navigate(hash || '#/tour/overview');
         }
     }
 
@@ -230,10 +451,20 @@
         const destQuery = { per_page: 50, search: state.searchQuery };
         if (state.regionFilter !== 'all') destQuery.region = state.regionFilter;
 
+        const fetchDestinations = () => toursSvc
+            ? toursSvc.listDestinations(destQuery)
+            : api.get('/public/destinations', destQuery, { skipAuthRedirect: true });
+        const fetchPackages = () => toursSvc
+            ? toursSvc.listPackages({ per_page: 50, search: state.searchQuery })
+            : api.get('/public/packages', { per_page: 50, search: state.searchQuery }, { skipAuthRedirect: true });
+        const fetchSchedules = () => toursSvc
+            ? toursSvc.listSchedules({ per_page: 50, search: state.searchQuery })
+            : api.get('/public/schedules', { per_page: 50, search: state.searchQuery }, { skipAuthRedirect: true });
+
         const [dRes, pRes, sRes] = await Promise.allSettled([
-            api.get('/public/destinations', destQuery, { skipAuthRedirect: true }),
-            api.get('/public/packages', { per_page: 50, search: state.searchQuery }, { skipAuthRedirect: true }),
-            api.get('/public/schedules', { per_page: 50, search: state.searchQuery }, { skipAuthRedirect: true })
+            fetchDestinations(),
+            fetchPackages(),
+            fetchSchedules()
         ]);
 
         if (dRes.status === 'fulfilled') {
@@ -261,12 +492,42 @@
             dom.schedulesList.innerHTML = renderError(api.firstErrorMessage(sRes.reason), 'catalog');
         }
 
+        // Update Tours status strictly from actual API outcome (never show Connected on partial failure).
+        const anyOk = dRes.status === 'fulfilled' || pRes.status === 'fulfilled' || sRes.status === 'fulfilled';
+        const allOk = dRes.status === 'fulfilled' && pRes.status === 'fulfilled' && sRes.status === 'fulfilled';
+        if (window.G5Integrations && window.G5Integrations.serviceStatus) {
+            const failedParts = [];
+            if (dRes.status !== 'fulfilled') failedParts.push('destinations');
+            if (pRes.status !== 'fulfilled') failedParts.push('packages');
+            if (sRes.status !== 'fulfilled') failedParts.push('schedules');
+
+            window.G5Integrations.serviceStatus.setStatus(
+                'tours',
+                allOk ? 'connected' : 'unavailable',
+                allOk
+                    ? 'Live connection to Group 5 Tour Management API active.'
+                    : (anyOk
+                        ? `Partially unavailable: could not load ${failedParts.join(', ')} from Group 5 Tour Management API.`
+                        : 'Group 5 Tour Management API is temporarily unavailable.')
+            );
+        }
+        if (window.PartnerSections && typeof window.PartnerSections.updateHomeToursHighlight === 'function') {
+            window.PartnerSections.updateHomeToursHighlight({
+                ok: anyOk,
+                destCount: state.destinations.length,
+                pkgCount: state.packages.length,
+                openCount: state.schedules.length
+            });
+        }
+
         updateHeroStats();
     }
 
     async function openPackageDetails(pkgId) {
         try {
-            const res = await api.get(`/public/packages/${encodeURIComponent(pkgId)}`, null, { skipAuthRedirect: true });
+            const res = toursSvc
+                ? await toursSvc.getPackageDetails(pkgId)
+                : await api.get(`/public/packages/${encodeURIComponent(pkgId)}`, null, { skipAuthRedirect: true });
             const pkg = res.data.package;
             document.getElementById('pkgDetailsImg').src = resolveImg(pkg.cover_image);
             document.getElementById('pkgDetailsDuration').textContent = `${pkg.duration_days} Days`;
@@ -375,6 +636,9 @@
     async function loadMyBookings() {
         const t = auth.getCurrentTourist();
         if (!t) {
+            state.myBookings = [];
+            state.bookingsLoading = false;
+            state.bookingsError = '';
             dom.myBookingsContainer.innerHTML = `
                 <div class="tb-auth-callout">
                     <div>
@@ -387,15 +651,21 @@
                     </div>
                 </div>
             `;
+            renderAccountDashboard();
             return;
         }
 
+        state.bookingsLoading = true;
+        state.bookingsError = '';
+        renderAccountDashboard();
         dom.myBookingsContainer.innerHTML = renderLoading('Loading your bookings...');
         try {
             const res = await bookingApi.listBookings({ page: 1, per_page: 50, sort: 'created_at', order: 'desc' });
             state.myBookings = res.items || [];
+            state.bookingsLoading = false;
             if (!state.myBookings.length) {
                 dom.myBookingsContainer.innerHTML = '<div class="t-api-state"><strong>No bookings yet</strong><p style="margin:0;">Choose an upcoming departure above to make your first reservation.</p></div>';
+                renderAccountDashboard();
                 return;
             }
             dom.myBookingsContainer.innerHTML = `<div class="tourist-bookings-grid">${state.myBookings.map((b) => {
@@ -412,7 +682,7 @@
                         <div class="tb-card-meta">
                             <div><span>Departure</span><strong>${fmtDate(b.schedule && b.schedule.departure_date)}</strong></div>
                             <div><span>Return</span><strong>${fmtDate(b.schedule && b.schedule.return_date)}</strong></div>
-                            <div><span>Participants</span><strong>${b.participants}</strong></div>
+                            <div><span>Participants</span><strong>${esc(b.participants)}</strong></div>
                             <div><span>Total (${esc(b.payment_status)})</span><strong>${fmtMoney(b.total_amount)}</strong></div>
                         </div>
                         <div class="tb-actions">
@@ -422,8 +692,13 @@
                     </article>
                 `;
             }).join('')}</div>`;
+            renderAccountDashboard();
         } catch (err) {
-            dom.myBookingsContainer.innerHTML = renderError(api.firstErrorMessage(err), 'bookings');
+            state.bookingsLoading = false;
+            state.myBookings = [];
+            state.bookingsError = api.firstErrorMessage(err);
+            dom.myBookingsContainer.innerHTML = renderError(state.bookingsError, 'bookings');
+            renderAccountDashboard();
         }
     }
 
@@ -439,7 +714,7 @@
                     <div><span>Payment Status</span><strong>${esc(b.payment_status)}</strong></div>
                     <div><span>Departure</span><strong>${fmtDate(b.schedule && b.schedule.departure_date)}</strong></div>
                     <div><span>Return</span><strong>${fmtDate(b.schedule && b.schedule.return_date)}</strong></div>
-                    <div><span>Participants</span><strong>${b.participants}</strong></div>
+                    <div><span>Participants</span><strong>${esc(b.participants)}</strong></div>
                     <div><span>Unit Price</span><strong>${fmtMoney(b.unit_price)}</strong></div>
                     <div><span>Total Amount</span><strong>${fmtMoney(b.total_amount)}</strong></div>
                     <div><span>Net Collected</span><strong>${fmtMoney(ps.net_collected)}</strong></div>
@@ -480,7 +755,13 @@
             });
         }
         if (dom.headerAccountBtn) {
-            dom.headerAccountBtn.addEventListener('click', () => auth.isAuthenticated() ? openProfileModal('details') : openAuthModal('login'));
+            dom.headerAccountBtn.addEventListener('click', () => {
+                if (auth.isAuthenticated()) {
+                    syncActiveNav('#/account');
+                } else {
+                    openAuthModal('login');
+                }
+            });
         }
         if (dom.headerBookBtn) {
             dom.headerBookBtn.addEventListener('click', () => openReservationModal(null));
@@ -490,7 +771,7 @@
                 ev.preventDefault();
                 state.searchQuery = dom.heroSearchInput.value.trim();
                 loadPublicCatalog();
-                document.getElementById('destinations')?.scrollIntoView({ behavior: 'smooth' });
+                syncActiveNav('#/tour/destinations');
             });
         }
         if (dom.destRegionSelect) {
@@ -555,7 +836,7 @@
         if (dom.confViewLookupBtn) {
             dom.confViewLookupBtn.addEventListener('click', () => {
                 closeModal(dom.reserveModal);
-                document.getElementById('my-bookings')?.scrollIntoView({ behavior: 'smooth' });
+                syncActiveNav('#/tour/bookings');
             });
         }
 
@@ -723,6 +1004,22 @@
             if (bookBtn) { openReservationModal(bookBtn.dataset.bookSchedule); return; }
             const authBtn = ev.target.closest('[data-open-auth]');
             if (authBtn) { openAuthModal(authBtn.dataset.openAuth); return; }
+            const profBtn = ev.target.closest('[data-open-profile]');
+            if (profBtn) { openProfileModal(profBtn.dataset.openProfile); return; }
+            if (ev.target.closest('#inlineProfileLogoutBtn')) {
+                auth.logout().then(() => {
+                    updateAccountUi();
+                    loadMyBookings();
+                    showToast('Signed out', 'Your tourist session has been ended.');
+                });
+                return;
+            }
+            const navLink = ev.target.closest('#mainNav a[href^="#"]');
+            if (navLink) {
+                if (dom.mainNav) dom.mainNav.classList.remove('open');
+                if (dom.mobileMenuBtn) dom.mobileMenuBtn.setAttribute('aria-expanded', 'false');
+                return;
+            }
             const viewBtn = ev.target.closest('[data-view-booking]');
             if (viewBtn) { openBookingDetails(viewBtn.dataset.viewBooking); return; }
             const cancelBtn = ev.target.closest('[data-cancel-booking]');
@@ -738,12 +1035,18 @@
     async function init() {
         api.onUnauthorized(() => {
             auth.clearInMemoryState();
+            state.myBookings = [];
+            state.bookingsLoading = false;
+            state.bookingsError = '';
             updateAccountUi();
             loadMyBookings();
             openAuthModal('login');
             showToast('Session expired', 'Please sign in again to continue.');
         });
         bindEvents();
+        if (router && typeof router.init === 'function') {
+            router.init();
+        }
         await Promise.all([
             loadPublicCatalog(),
             auth.bootstrap().then(() => {

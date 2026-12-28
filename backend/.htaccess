@@ -17,6 +17,6 @@ Options -Indexes
 # Block direct HTTP requests to application source, config, storage, and tests
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteRule ^(app|config|storage|tests)(/|$) - [F,L]
+    RewriteRule ^(app|config|database|storage|tests)(/|$) - [F,L]
     RewriteRule ^(\.env(\..*)?|README\.md)$ - [F,L]
 </IfModule>
