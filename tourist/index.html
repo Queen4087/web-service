@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Group 5 Ethiopia Journeys — Curated Ethiopian Tours</title>
+    <meta name="description" content="Explore Ethiopia’s UNESCO heritage sites, dramatic highland treks, and cultural cities with Group 5 Ethiopia Journeys. Prototype customer booking portal.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/style.css">
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('g5-tourist-theme');
+                document.documentElement.setAttribute('data-theme', saved === 'dark' ? 'dark' : 'light');
+            } catch (e) {
+                document.documentElement.setAttribute('data-theme', 'light');
+            }
+        })();
+    </script>
+</head>
+<body>
+    <!-- Top Editorial Navigation -->
+    <header class="site-header" id="siteHeader">
+        <div class="container nav-inner">
+            <a href="#home" class="brand" aria-label="Group 5 Ethiopia Journeys Home">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 28 28" fill="none">
+                        <circle cx="14" cy="14" r="10.5" stroke="currentColor" stroke-width="1.5"/>
+                        <path d="M14 5.5L16.8 11.2L22.5 14L16.8 16.8L14 22.5L11.2 16.8L5.5 14L11.2 11.2L14 5.5Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+                        <circle cx="14" cy="14" r="2" fill="currentColor"/>
+                    </svg>
+                </span>
+                <span class="brand-copy">
+                    <strong>GROUP 5</strong>
+                    <span>ETHIOPIA JOURNEYS</span>
+                </span>
+            </a>
+
+            <nav class="main-nav" id="mainNav" aria-label="Main navigation">
+                <a href="#home">Home</a>
+                <a href="#destinations">Destinations</a>
+                <a href="#packages">Packages</a>
+                <a href="#upcoming">Upcoming Tours</a>
+                <a href="#my-bookings">My Bookings</a>
+            </nav>
+
+            <div class="nav-actions">
+                <button type="button" class="icon-btn theme-btn" id="themeToggleBtn" aria-label="Toggle color theme" title="Toggle light/dark theme">
+                    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="4"></circle>
+                        <line x1="12" y1="2" x2="12" y2="5"></line>
+                        <line x1="12" y1="19" x2="12" y2="22"></line>
+                        <line x1="4.22" y1="4.22" x2="6.34" y2="6.34"></line>
+                        <line x1="17.66" y1="17.66" x2="19.78" y2="19.78"></line>
+                        <line x1="2" y1="12" x2="5" y2="12"></line>
+                        <line x1="19" y1="12" x2="22" y2="12"></line>
+                        <line x1="4.22" y1="19.78" x2="6.34" y2="17.66"></line>
+                        <line x1="17.66" y1="6.34" x2="19.78" y2="4.22"></line>
+                    </svg>
+                    <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                </button>
+                <button type="button" class="btn btn-primary btn-sm nav-book-btn" id="headerBookBtn">Book a Tour</button>
+                <button type="button" class="icon-btn mobile-menu-btn" id="mobileMenuBtn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="mainNav">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <line x1="3" y1="7" x2="21" y2="7"></line>
+                        <line x1="3" y1="12" x2="21" y2="12"></line>
+                        <line x1="3" y1="17" x2="21" y2="17"></line>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <!-- Hero Section -->
+        <section class="hero" id="home" aria-label="Welcome to Ethiopia Journeys">
+            <img class="hero-bg" src="../assets/images/simien-mountains.jpg" alt="Sweeping golden-hour escarpments of the Simien Mountains in Ethiopia">
+            <div class="hero-overlay" aria-hidden="true"></div>
+
+            <div class="container hero-content">
+                <span class="hero-eyebrow">Curated Small-Group Journeys &middot; Ethiopia</span>
+                <h1>Discover Ethiopia&rsquo;s timeless highlands, heritage &amp; living culture.</h1>
+                <p class="hero-lead">
+                    Guided expeditions to rock-hewn Lalibela, the dramatic Simien escarpments, walled Harar Jugol, and tranquil Lake Tana — crafted by licensed local experts.
+                </p>
+
+                <!-- Floating Search Bar -->
+                <form class="hero-search" id="heroSearchForm" role="search" aria-label="Search tours and destinations">
+                    <label class="hero-search-field" for="heroSearchInput">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="7"></circle>
+                            <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+                        </svg>
+                        <input
+                            type="search"
+                            id="heroSearchInput"
+                            placeholder="Search Lalibela, Simien, Harar, trekking..."
+                            autocomplete="off"
+                        >
+                    </label>
+                    <button type="submit" class="btn btn-gold">Explore Tours</button>
+                </form>
+
+                <!-- Live Trust Stats -->
+                <div class="hero-stats" id="heroStats">
+                    <div class="hero-stat"><strong id="heroDestCount">0</strong><span>Curated Destinations</span></div>
+                    <div class="hero-stat"><strong id="heroPkgCount">0</strong><span>Tour Packages</span></div>
+                    <div class="hero-stat"><strong id="heroOpenCount">0</strong><span>Upcoming Departures</span></div>
+                    <div class="hero-stat"><strong id="heroGuideCount">0</strong><span>Local Guides</span></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Featured Destinations Section -->
+        <section class="section" id="destinations" aria-labelledby="destSectionTitle">
+            <div class="container">
+                <div class="section-head">
+                    <div>
+                        <span class="eyebrow">Where We Travel</span>
+                        <h2 id="destSectionTitle">Featured Destinations</h2>
+                        <p class="section-sub">Loaded live from the Group 5 tour catalog. Filter by region or search to explore.</p>
+                    </div>
+                    <div class="section-tools">
+                        <select id="destRegionSelect" class="input-select" aria-label="Filter destinations by region">
+                            <option value="all">All Regions</option>
+                        </select>
+                        <button type="button" class="btn btn-ghost btn-sm" id="clearSearchBtn" hidden>Clear Search</button>
+                    </div>
+                </div>
+
+                <div class="search-notice" id="searchActiveNotice" hidden></div>
+                <div class="destinations-grid" id="touristDestinationsGrid"></div>
+            </div>
+        </section>
+
+        <!-- Popular Tour Packages Section -->
+        <section class="section section-alt" id="packages" aria-labelledby="pkgSectionTitle">
+            <div class="container">
+                <div class="section-head">
+                    <div>
+                        <span class="eyebrow">Handcrafted Itineraries</span>
+                        <h2 id="pkgSectionTitle">Popular Tour Packages</h2>
+                        <p class="section-sub">Multi-day itineraries with transparent demonstration pricing and day-by-day highlights.</p>
+                    </div>
+                </div>
+
+                <div class="packages-grid" id="touristPackagesGrid"></div>
+            </div>
+        </section>
+
+        <!-- Upcoming & Available Departures Section -->
+        <section class="section" id="upcoming" aria-labelledby="upcomingSectionTitle">
+            <div class="container">
+                <div class="section-head">
+                    <div>
+                        <span class="eyebrow">Live Departure Calendar</span>
+                        <h2 id="upcomingSectionTitle">Upcoming Available Tours</h2>
+                        <p class="section-sub">Only open <strong>Upcoming</strong> and <strong>Ongoing</strong> departures with available seats can be reserved.</p>
+                    </div>
+                </div>
+
+                <div class="departures-list" id="touristSchedulesList"></div>
+            </div>
+        </section>
+
+        <!-- Why Choose Us -->
+        <section class="section section-forest" aria-labelledby="whyUsTitle">
+            <div class="container">
+                <div class="section-head section-head-center">
+                    <span class="eyebrow eyebrow-gold">The Group 5 Difference</span>
+                    <h2 id="whyUsTitle">Thoughtful travel, rooted in local expertise.</h2>
+                </div>
+
+                <div class="benefits-grid">
+                    <article class="benefit-card">
+                        <span class="benefit-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M5.5 21a6.5 6.5 0 0 1 13 0"></path></svg>
+                        </span>
+                        <h3>Licensed Local Guides</h3>
+                        <p>Travel with multilingual Ethiopian historians, trekkers, and conservation educators matched to each route.</p>
+                    </article>
+
+                    <article class="benefit-card">
+                        <span class="benefit-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.9 6.2L22 9.2l-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 7.1-1z"></path></svg>
+                        </span>
+                        <h3>Small-Group Comfort</h3>
+                        <p>Thoughtfully capped departures protect heritage sites, trail serenity, and personalized guide attention.</p>
+                    </article>
+
+                    <article class="benefit-card">
+                        <span class="benefit-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                        </span>
+                        <h3>Live Seat Capacity</h3>
+                        <p>Every reservation validates real-time seats against our shared schedule store to prevent overbooking.</p>
+                    </article>
+
+                    <article class="benefit-card">
+                        <span class="benefit-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+                        </span>
+                        <h3>Community-Centered</h3>
+                        <p>Routes highlight local cooperatives, coffee traditions, and regional hospitality across Ethiopia.</p>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- Traveler Testimonials (Clearly Marked Demo Content) -->
+        <section class="section section-alt" aria-labelledby="testimonialsTitle">
+            <div class="container">
+                <div class="section-head">
+                    <div>
+                        <span class="eyebrow">Demo Guest Stories</span>
+                        <h2 id="testimonialsTitle">Traveler Reflections</h2>
+                        <p class="section-sub">Fictional sample reviews displayed for prototype demonstration.</p>
+                    </div>
+                </div>
+
+                <div class="testimonials-grid">
+                    <blockquote class="testimonial-card">
+                        <span class="demo-pill">Demo Review</span>
+                        <p>&ldquo;Standing above Bet Giyorgis at golden hour while our guide unpacked centuries of craftsmanship was unforgettable. Every day flowed seamlessly.&rdquo;</p>
+                        <footer>
+                            <strong>Elena R.</strong>
+                            <span>Northern Ethiopia Historical Tour</span>
+                        </footer>
+                    </blockquote>
+
+                    <blockquote class="testimonial-card">
+                        <span class="demo-pill">Demo Review</span>
+                        <p>&ldquo;The Simien Mountains trek balanced breathtaking views with relaxed pacing. Spotting gelada troops along the escarpment ridge felt like a dream.&rdquo;</p>
+                        <footer>
+                            <strong>Marcus T.</strong>
+                            <span>Simien Mountains Adventure</span>
+                        </footer>
+                    </blockquote>
+
+                    <blockquote class="testimonial-card">
+                        <span class="demo-pill">Demo Review</span>
+                        <p>&ldquo;Dawn on Lake Tana beside traditional reed boats was pure serenity. Everything felt authentic, respectful, and effortlessly organized.&rdquo;</p>
+                        <footer>
+                            <strong>Amina K.</strong>
+                            <span>Lake Tana Discovery</span>
+                        </footer>
+                    </blockquote>
+                </div>
+            </div>
+        </section>
+
+        <!-- My Bookings (Privacy-Safe Lookup) -->
+        <section class="section" id="my-bookings" aria-labelledby="myBookingsTitle">
+            <div class="container">
+                <div class="lookup-card">
+                    <div class="lookup-copy">
+                        <span class="eyebrow">Reservation Lookup</span>
+                        <h2 id="myBookingsTitle">My Bookings</h2>
+                        <p>
+                            Enter both your <strong>booking reference</strong> and the <strong>email address</strong> used at checkout to securely view your reservation details.
+                            Other travelers&rsquo; information is never displayed.
+                        </p>
+                        <div class="lookup-privacy-note">
+                            Prototype notice: Lookups query shared browser <code>localStorage</code> (<code>g5-bookings-v1</code>). No login password is required or stored here.
+                        </div>
+                    </div>
+
+                    <div class="lookup-form-wrap">
+                        <form id="bookingLookupForm" class="lookup-form" novalidate>
+                            <div class="form-group">
+                                <label for="lookupRefInput">Booking Reference</label>
+                                <input type="text" id="lookupRefInput" class="input-control" placeholder="e.g., BK-2026-1001" autocomplete="off" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="lookupEmailInput">Email Address</label>
+                                <input type="email" id="lookupEmailInput" class="input-control" placeholder="e.g., you@example.com" autocomplete="email" required>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-block">Find My Reservation</button>
+                        </form>
+                        <div class="lookup-feedback" id="lookupFeedback" role="alert" hidden></div>
+                    </div>
+                </div>
+
+                <div id="lookupResultContainer" class="lookup-result" hidden></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Editorial Footer -->
+    <footer class="site-footer">
+        <div class="container footer-grid">
+            <div class="footer-brand">
+                <div class="brand">
+                    <span class="brand-mark brand-mark-light" aria-hidden="true">
+                        <svg viewBox="0 0 28 28" fill="none">
+                            <circle cx="14" cy="14" r="10.5" stroke="currentColor" stroke-width="1.5"/>
+                            <path d="M14 5.5L16.8 11.2L22.5 14L16.8 16.8L14 22.5L11.2 16.8L5.5 14L11.2 11.2L14 5.5Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+                            <circle cx="14" cy="14" r="2" fill="currentColor"/>
+                        </svg>
+                    </span>
+                    <span class="brand-copy brand-copy-light">
+                        <strong>GROUP 5</strong>
+                        <span>ETHIOPIA JOURNEYS</span>
+                    </span>
+                </div>
+                <p>Curated Ethiopian heritage, highland trekking, and cultural expeditions. University Web Services course prototype.</p>
+            </div>
+
+            <div>
+                <h4>Explore</h4>
+                <ul class="footer-links">
+                    <li><a href="#destinations">Destinations</a></li>
+                    <li><a href="#packages">Tour Packages</a></li>
+                    <li><a href="#upcoming">Upcoming Tours</a></li>
+                    <li><a href="#my-bookings">My Bookings</a></li>
+                </ul>
+            </div>
+
+            <div>
+                <h4>Contact (Placeholder)</h4>
+                <ul class="footer-links">
+                    <li>Bole Sub-City, Addis Ababa, Ethiopia</li>
+                    <li>hello@group5tours.example</li>
+                    <li>+251 900 100 005</li>
+                </ul>
+            </div>
+
+            <div>
+                <h4>Workspace</h4>
+                <ul class="footer-links">
+                    <li><a href="../index.html">Open Admin Dashboard &rarr;</a></li>
+                    <li class="footer-muted">Shares browser <code>localStorage</code></li>
+                </ul>
+            </div>
+        </div>
+        <div class="container footer-bottom">
+            <span>&copy; 2026 Group 5 Tour Management System &middot; Static Frontend Prototype</span>
+            <span>All prices, reviews, and contact details are fictional demonstration data.</span>
+        </div>
+    </footer>
+
+    <!-- Package Details Modal -->
+    <div class="modal-backdrop" id="pkgDetailsModal" role="dialog" aria-modal="true" aria-labelledby="pkgDetailsTitle" hidden>
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-hero">
+                <img id="pkgDetailsImg" src="../assets/images/lalibela.jpg" alt="">
+                <button type="button" class="modal-hero-close" data-close-modal="pkgDetailsModal" aria-label="Close package details">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+                <div class="modal-hero-text">
+                    <div class="badge-row">
+                        <span class="chip-light" id="pkgDetailsDuration">7 Days</span>
+                        <span class="chip-gold" id="pkgDetailsPrice">$1,480</span>
+                    </div>
+                    <h2 id="pkgDetailsTitle">Package Title</h2>
+                </div>
+            </div>
+
+            <div class="modal-body">
+                <div class="detail-meta-bar">
+                    <span><strong>Group Capacity:</strong> <span id="pkgDetailsCapacity">0 max</span></span>
+                    <span><strong>Destinations:</strong> <span id="pkgDetailsDestInline">—</span></span>
+                </div>
+
+                <p id="pkgDetailsDesc" class="detail-prose"></p>
+
+                <div class="detail-block">
+                    <h3>Day-by-Day Itinerary</h3>
+                    <div class="timeline" id="pkgDetailsItinerary"></div>
+                </div>
+
+                <div class="detail-block">
+                    <h3>Upcoming Available Departures</h3>
+                    <div id="pkgDetailsDepartures"></div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-close-modal="pkgDetailsModal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tourist Reservation Modal -->
+    <div class="modal-backdrop" id="reservationModal" role="dialog" aria-modal="true" aria-labelledby="reserveModalTitle" hidden>
+        <div class="modal-dialog modal-md" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow" id="reserveModalEyebrow">Tour Reservation</span>
+                    <h2 id="reserveModalTitle">Reserve Your Place</h2>
+                </div>
+                <button type="button" class="icon-btn" data-close-modal="reservationModal" aria-label="Close reservation form">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+
+            <!-- Form State -->
+            <form id="reservationForm" class="modal-body" novalidate>
+                <div class="form-group">
+                    <label for="resScheduleSelect">Select Available Departure <span class="req">*</span></label>
+                    <select id="resScheduleSelect" class="input-control" required></select>
+                    <span class="field-err" id="err-scheduleId" role="alert"></span>
+                </div>
+
+                <div class="selected-tour-box" id="resTourSummary" hidden>
+                    <strong id="resSumPkg">—</strong>
+                    <span id="resSumMeta">—</span>
+                    <span id="resSumSeats" class="seats-badge">—</span>
+                </div>
+
+                <div class="form-group">
+                    <label for="resNameInput">Full Name <span class="req">*</span></label>
+                    <input type="text" id="resNameInput" class="input-control" placeholder="e.g., Sara Bekele" required>
+                    <span class="field-err" id="err-customerName" role="alert"></span>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="resEmailInput">Email Address <span class="req">*</span></label>
+                        <input type="email" id="resEmailInput" class="input-control" placeholder="you@example.com" required>
+                        <span class="field-err" id="err-email" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="resPhoneInput">Phone Number <span class="req">*</span></label>
+                        <input type="tel" id="resPhoneInput" class="input-control" placeholder="+251 900 123 456" required>
+                        <span class="field-err" id="err-phone" role="alert"></span>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="resParticipantsInput">Participants <span class="req">*</span></label>
+                        <input type="number" id="resParticipantsInput" class="input-control" min="1" max="50" step="1" value="1" required>
+                        <span class="field-err" id="err-participants" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <span class="fake-label">Estimated Total (Demo)</span>
+                        <div class="total-display" id="resTotalDisplay">$0</div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="resNotesInput">Special Requests <span class="opt">(Optional)</span></label>
+                    <textarea id="resNotesInput" class="input-control" rows="2" maxlength="300" placeholder="Dietary preferences, arrival details, or accessibility notes..."></textarea>
+                </div>
+
+                <div class="proto-note">
+                    <strong>Reservation prototype:</strong> Submitting creates a <em>Pending / Unpaid</em> booking in shared <code>localStorage</code> and immediately reserves seats on the schedule. No payment is processed.
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-close-modal="reservationModal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="resSubmitBtn">Confirm Reservation</button>
+                </div>
+            </form>
+
+            <!-- Confirmation State (shown after valid submit) -->
+            <div class="modal-body confirm-view" id="reservationConfirm" hidden>
+                <div class="confirm-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                </div>
+                <h3>Reservation Submitted!</h3>
+                <p class="confirm-lead">Save your booking reference and email below to view your reservation anytime under <strong>My Bookings</strong>.</p>
+                <div class="confirm-ref-box">
+                    <span>Booking Reference</span>
+                    <strong id="confRef">BK-2026-1010</strong>
+                </div>
+                <div class="confirm-details" id="confDetails"></div>
+                <div class="proto-note">
+                    <strong>Important:</strong> This is a <em>reservation prototype</em>, not a confirmed payment. Status is <strong>Pending</strong> and Payment Status is <strong>Unpaid</strong>.
+                </div>
+                <div class="modal-footer confirm-actions">
+                    <button type="button" class="btn btn-secondary" id="confViewLookupBtn">Open in My Bookings</button>
+                    <button type="button" class="btn btn-primary" data-close-modal="reservationModal">Done</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Shared Toast Region -->
+    <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+
+    <!-- Load shared project seed data (zero duplication), then tourist modules -->
+    <script src="../assets/js/data.js"></script>
+    <script src="assets/js/data.js"></script>
+    <script src="assets/js/booking.js"></script>
+    <script src="assets/js/app.js"></script>
+</body>
+</html>

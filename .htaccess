@@ -1,0 +1,15 @@
+# Minimal safe Apache configuration for initial setup
+
+# Disable directory listing
+Options -Indexes
+
+# Default entry point
+DirectoryIndex index.php index.html
+
+# Use UTF-8 encoding by default
+AddDefaultCharset UTF-8
+
+# Deny direct web access to hidden files (e.g., .env, .git, .htaccess, .gitignore)
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>

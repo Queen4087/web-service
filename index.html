@@ -1,0 +1,1876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Group 5 Tour Management — Admin Dashboard</title>
+    <meta name="description" content="Group 5 Tour Management System — Static frontend admin dashboard prototype for a university Web Services course project.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/style.css">
+    <script>
+        /* Apply saved theme before first paint to prevent flash */
+        (function () {
+            try {
+                var saved = localStorage.getItem('g5-theme');
+                var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var theme = saved === 'dark' || saved === 'light' ? saved : (prefersDark ? 'dark' : 'light');
+                document.documentElement.setAttribute('data-theme', theme);
+            } catch (e) {
+                document.documentElement.setAttribute('data-theme', 'light');
+            }
+        })();
+    </script>
+</head>
+<body>
+    <!-- Staff Login View (Milestone 8 — Demo Authentication Prototype) -->
+    <div class="login-screen" id="loginScreen" hidden>
+        <div class="login-layout">
+            <aside class="login-visual">
+                <img src="assets/images/lalibela.jpg" alt="Bet Giyorgis rock-hewn church in Lalibela, Ethiopia">
+                <div class="login-visual-overlay">
+                    <div class="brand-link">
+                        <span class="brand-mark" aria-hidden="true">
+                            <svg viewBox="0 0 28 28" fill="none">
+                                <circle cx="14" cy="14" r="10.5" stroke="currentColor" stroke-width="1.6"/>
+                                <path d="M14 5.5L16.8 11.2L22.5 14L16.8 16.8L14 22.5L11.2 16.8L5.5 14L11.2 11.2L14 5.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+                                <circle cx="14" cy="14" r="2" fill="currentColor"/>
+                            </svg>
+                        </span>
+                        <span class="brand-text">
+                            <span class="brand-name">GROUP 5</span>
+                            <span class="brand-sub">TOUR MANAGEMENT</span>
+                        </span>
+                    </div>
+                    <div class="login-visual-copy">
+                        <h2>Unified Staff Workspace</h2>
+                        <p>Role-specific dashboards for Administrators, Tour Managers, and licensed Tour Guides across Ethiopia.</p>
+                    </div>
+                </div>
+            </aside>
+
+            <main class="login-panel">
+                <div class="login-card">
+                    <span class="eyebrow">Staff Portal &middot; Milestone 8</span>
+                    <h1 class="login-title">Sign In</h1>
+                    <p class="login-subtitle">Enter your staff email and demo passphrase to access your role dashboard.</p>
+
+                    <form id="loginForm" class="login-form" novalidate>
+                        <div class="form-group">
+                            <label for="loginEmailInput" class="form-label">Email Address</label>
+                            <input type="email" id="loginEmailInput" class="form-control" placeholder="admin@group5tours.example" autocomplete="username" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="loginPasswordInput" class="form-label">Demo Passphrase</label>
+                            <input type="password" id="loginPasswordInput" class="form-control" placeholder="Enter demo passphrase" autocomplete="current-password" required>
+                        </div>
+
+                        <div class="login-error" id="loginErrorBox" role="alert" hidden></div>
+
+                        <button type="submit" class="btn btn-primary login-submit-btn">Sign In to Workspace</button>
+                    </form>
+
+                    <div class="demo-accounts-box">
+                        <div class="demo-accounts-head">
+                            <strong>Classroom Demo Accounts</strong>
+                            <span>Passphrase: <code>Demo@2026</code></span>
+                        </div>
+                        <div class="demo-role-buttons">
+                            <button type="button" class="demo-fill-btn" data-demo-email="admin@group5tours.example">
+                                <strong>Admin</strong>
+                                <span>Full access</span>
+                            </button>
+                            <button type="button" class="demo-fill-btn" data-demo-email="manager@group5tours.example">
+                                <strong>Manager</strong>
+                                <span>Operations</span>
+                            </button>
+                            <button type="button" class="demo-fill-btn" data-demo-email="kedir.mohammed@group5tours.example">
+                                <strong>Tour Guide</strong>
+                                <span>Assigned tours</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="login-security-note">
+                        <strong>Prototype Security Notice:</strong> Client-side <code>localStorage</code> login and RBAC route guards are for UI demonstration only and do <em>not</em> provide real security. Real authentication (<code>password_hash()</code> / <code>password_verify()</code>) and protected APIs will be built in PHP.
+                    </div>
+
+                    <div class="login-footer-link">
+                        <a href="tourist/index.html" class="text-link-btn">Looking to book a trip? Open Customer Portal &rarr;</a>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <div class="app-shell" id="appShell" hidden>
+        <!-- Mobile Drawer Backdrop -->
+        <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
+            <div class="sidebar-brand">
+                <a href="#dashboard" class="brand-link" data-view="dashboard" aria-label="Group 5 Tour Management Home">
+                    <span class="brand-mark" aria-hidden="true">
+                        <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <circle cx="14" cy="14" r="10.5" stroke="currentColor" stroke-width="1.6"/>
+                            <path d="M14 5.5L16.8 11.2L22.5 14L16.8 16.8L14 22.5L11.2 16.8L5.5 14L11.2 11.2L14 5.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+                            <circle cx="14" cy="14" r="2" fill="currentColor"/>
+                        </svg>
+                    </span>
+                    <span class="brand-text">
+                        <span class="brand-name">GROUP 5</span>
+                        <span class="brand-sub">TOUR MANAGEMENT</span>
+                    </span>
+                </a>
+                <button type="button" class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="Close navigation menu">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <nav class="sidebar-nav" id="sidebarNav" aria-label="Dashboard Sections">
+                <!-- Populated by app.js from data.js -->
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="prototype-badge">
+                    <span class="prototype-dot" aria-hidden="true"></span>
+                    <div class="prototype-copy">
+                        <strong>Frontend Prototype</strong>
+                        <span>Local sample data only</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <div class="main-area">
+            <!-- Top Navigation Bar -->
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button type="button" class="icon-btn" id="sidebarToggleBtn" aria-label="Toggle sidebar" aria-expanded="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                            <line x1="9" y1="4" x2="9" y2="20"></line>
+                        </svg>
+                    </button>
+
+                    <div class="breadcrumb" aria-label="Breadcrumb">
+                        <span class="breadcrumb-root">Group 5</span>
+                        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+                        <span class="breadcrumb-current" id="breadcrumbCurrent">Dashboard</span>
+                    </div>
+                </div>
+
+                <div class="topbar-center">
+                    <label class="search-field" for="globalSearch">
+                        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="7"></circle>
+                            <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+                        </svg>
+                        <input
+                            type="search"
+                            id="globalSearch"
+                            placeholder="Search bookings, guests, or destinations..."
+                            autocomplete="off"
+                            aria-label="Search bookings and destinations"
+                        >
+                        <button type="button" class="search-clear" id="searchClearBtn" aria-label="Clear search" hidden>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                                <line x1="18" y1="6" x2="6" y2="18"></line>
+                                <line x1="6" y1="6" x2="18" y2="18"></line>
+                            </svg>
+                        </button>
+                    </label>
+                </div>
+
+                <div class="topbar-right">
+                    <!-- Theme Toggle -->
+                    <button type="button" class="icon-btn theme-toggle" id="themeToggleBtn" aria-label="Switch color theme" title="Toggle light/dark theme">
+                        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="4"></circle>
+                            <line x1="12" y1="2" x2="12" y2="5"></line>
+                            <line x1="12" y1="19" x2="12" y2="22"></line>
+                            <line x1="4.22" y1="4.22" x2="6.34" y2="6.34"></line>
+                            <line x1="17.66" y1="17.66" x2="19.78" y2="19.78"></line>
+                            <line x1="2" y1="12" x2="5" y2="12"></line>
+                            <line x1="19" y1="12" x2="22" y2="12"></line>
+                            <line x1="4.22" y1="19.78" x2="6.34" y2="17.66"></line>
+                            <line x1="17.66" y1="6.34" x2="19.78" y2="4.22"></line>
+                        </svg>
+                        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                        </svg>
+                    </button>
+
+                    <!-- Notifications Dropdown -->
+                    <div class="dropdown-wrap">
+                        <button type="button" class="icon-btn" id="notificationBtn" aria-label="Notifications" aria-expanded="false" aria-haspopup="true" aria-controls="notificationPanel">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                            </svg>
+                            <span class="notif-dot" id="notifDot" aria-hidden="true"></span>
+                        </button>
+
+                        <div class="dropdown-panel notification-panel" id="notificationPanel" role="region" aria-label="Notifications" hidden>
+                            <div class="panel-header">
+                                <div>
+                                    <h3>Notifications</h3>
+                                    <span class="panel-subtitle" id="notifCountText">3 unread updates</span>
+                                </div>
+                                <button type="button" class="text-link-btn" id="markAllReadBtn">Mark all read</button>
+                            </div>
+                            <ul class="notification-list" id="notificationList">
+                                <!-- Populated by app.js -->
+                            </ul>
+                            <div class="panel-footer">
+                                <span class="sample-note">Sample notification data</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <span class="topbar-divider" aria-hidden="true"></span>
+
+                    <!-- Profile Dropdown -->
+                    <div class="dropdown-wrap">
+                        <button type="button" class="profile-trigger" id="profileBtn" aria-expanded="false" aria-haspopup="true" aria-controls="profilePanel">
+                            <span class="avatar" id="profileAvatar" aria-hidden="true">SB</span>
+                            <span class="profile-meta">
+                                <span class="profile-name" id="profileName">Selamawit Bekele</span>
+                                <span class="profile-role" id="profileRole">Administrator</span>
+                            </span>
+                            <svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                        </button>
+
+                        <div class="dropdown-panel profile-panel" id="profilePanel" role="menu" aria-label="User menu" hidden>
+                            <div class="profile-panel-header">
+                                <span class="avatar avatar-lg" aria-hidden="true">SB</span>
+                                <div>
+                                    <div class="profile-panel-name" id="profilePanelName">Selamawit Bekele</div>
+                                    <div class="profile-panel-email" id="profilePanelEmail">selamawit@group5tours.example</div>
+                                    <span class="mini-pill">Sample Profile</span>
+                                </div>
+                            </div>
+                            <div class="profile-menu-list">
+                                <button type="button" class="menu-item" role="menuitem" data-profile-action="settings">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <circle cx="12" cy="12" r="3"></circle>
+                                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                                    </svg>
+                                    <span>Account Settings</span>
+                                </button>
+                                <button type="button" class="menu-item" role="menuitem" data-profile-action="theme">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                                    </svg>
+                                    <span id="profileThemeLabel">Switch to Dark Mode</span>
+                                </button>
+                                <button type="button" class="menu-item" role="menuitem" data-profile-action="help">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <circle cx="12" cy="12" r="9"></circle>
+                                        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+                                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                                    </svg>
+                                    <span>Prototype Notes</span>
+                                </button>
+                            </div>
+                            <div class="profile-panel-footer">
+                                <button type="button" class="menu-item menu-item-muted" role="menuitem" data-profile-action="signout">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                                        <polyline points="16 17 21 12 16 7"></polyline>
+                                        <line x1="21" y1="12" x2="9" y2="12"></line>
+                                    </svg>
+                                    <span>Sign Out (Demo)</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Scrollable Page Content -->
+            <main class="content" id="mainContent">
+                <!-- Dashboard View -->
+                <section class="view active" id="dashboardView" aria-label="Dashboard Overview">
+                    <!-- Welcome Header -->
+                    <div class="welcome-banner">
+                        <div class="welcome-copy">
+                            <div class="welcome-date">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                                </svg>
+                                <span id="currentDate">Loading date...</span>
+                            </div>
+                            <h1 class="welcome-title" id="welcomeHeading">Welcome back, Selamawit</h1>
+                            <p class="welcome-subtitle">
+                                Monitor Ethiopian tour operations, track booking momentum, and oversee destinations from one refined workspace.
+                            </p>
+                        </div>
+
+                        <div class="welcome-actions">
+                            <button type="button" class="btn btn-secondary" data-action="add-destination">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 1 1 18 0z"></path>
+                                    <circle cx="12" cy="10" r="3"></circle>
+                                </svg>
+                                <span>Add Destination</span>
+                            </button>
+                            <button type="button" class="btn btn-primary" data-action="create-tour">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                                </svg>
+                                <span>Create New Tour</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Search Active Notice -->
+                    <div class="search-status-bar" id="searchStatusBar" hidden>
+                        <span id="searchStatusText">Showing matches</span>
+                        <button type="button" class="text-link-btn" id="clearSearchInlineBtn">Clear filter</button>
+                    </div>
+
+                    <!-- Statistics Cards -->
+                    <section class="stats-grid" id="statsGrid" aria-label="Key Performance Metrics">
+                        <!-- Populated by app.js -->
+                    </section>
+
+                    <!-- Live Tour Schedule Overview Strip (Milestone 5) -->
+                    <section class="schedule-overview-strip" id="dashboardScheduleStrip" aria-label="Tour Schedule Overview">
+                        <!-- Populated dynamically from TourSchedulesModule -->
+                    </section>
+
+                    <!-- Live Booking Revenue & Balance Strip (Milestone 6) -->
+                    <section class="schedule-overview-strip booking-finance-strip" id="dashboardBookingStrip" aria-label="Booking Financial Overview">
+                        <!-- Populated dynamically from BookingsModule -->
+                    </section>
+
+                    <!-- Admin-only Staff Overview Strip (Milestone 8) -->
+                    <section class="schedule-overview-strip booking-finance-strip" id="dashboardStaffStrip" aria-label="Staff Account Overview" hidden>
+                        <!-- Populated dynamically from UsersModule for Admin role -->
+                    </section>
+
+                    <!-- Analytics + Quick Actions Row -->
+                    <div class="dashboard-split">
+                        <!-- Booking Analytics Card -->
+                        <article class="card chart-card" aria-labelledby="chartTitle">
+                            <div class="card-header">
+                                <div>
+                                    <span class="eyebrow">Performance Overview</span>
+                                    <h2 class="card-title" id="chartTitle">Booking Analytics</h2>
+                                </div>
+                                <div class="segmented-control" role="group" aria-label="Chart time range">
+                                    <button type="button" class="seg-btn" data-range="6m" aria-pressed="false">6M</button>
+                                    <button type="button" class="seg-btn active" data-range="12m" aria-pressed="true">12M</button>
+                                </div>
+                            </div>
+
+                            <div class="chart-summary" id="chartSummary">
+                                <!-- Populated by app.js -->
+                            </div>
+
+                            <div class="chart-container" id="chartContainer">
+                                <svg id="bookingChart" class="booking-chart" role="img" aria-label="Monthly bookings area chart"></svg>
+                                <div class="chart-tooltip" id="chartTooltip" role="tooltip" hidden></div>
+                            </div>
+
+                            <div class="chart-legend">
+                                <span class="legend-item">
+                                    <span class="legend-swatch swatch-primary" aria-hidden="true"></span>
+                                    Total Bookings
+                                </span>
+                                <span class="legend-item">
+                                    <span class="legend-swatch swatch-accent" aria-hidden="true"></span>
+                                    Confirmed Share
+                                </span>
+                                <span class="legend-note">Hover points to inspect monthly figures</span>
+                            </div>
+                        </article>
+
+                        <!-- Quick Actions Panel -->
+                        <article class="card quick-actions-card" aria-labelledby="quickActionsTitle">
+                            <div class="card-header">
+                                <div>
+                                    <span class="eyebrow">Workspace Shortcuts</span>
+                                    <h2 class="card-title" id="quickActionsTitle">Quick Actions</h2>
+                                </div>
+                            </div>
+                            <div class="quick-actions-list" id="quickActionsList">
+                                <!-- Populated by app.js -->
+                            </div>
+                            <div class="insight-callout">
+                                <span class="insight-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8 5.8 21.3l2.4-7.4L2 9.4h7.6L12 2z"></path>
+                                    </svg>
+                                </span>
+                                <div>
+                                    <strong>Peak Heritage Season</strong>
+                                    <p>Timket and highland trekking packages show the highest projected inquiry volume in sample projections.</p>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+
+                    <!-- Popular Destinations Section -->
+                    <section class="section-block" aria-labelledby="destinationsHeading">
+                        <div class="section-heading">
+                            <div>
+                                <span class="eyebrow">Curated Ethiopian Highlights</span>
+                                <h2 class="section-title" id="destinationsHeading">Popular Destinations</h2>
+                            </div>
+                            <button type="button" class="btn btn-ghost" data-nav-shortcut="destinations">
+                                <span>Explore All</span>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                                    <polyline points="12 5 19 12 12 19"></polyline>
+                                </svg>
+                            </button>
+                        </div>
+
+                        <div class="destinations-grid" id="destinationsGrid">
+                            <!-- Populated by app.js -->
+                        </div>
+                    </section>
+
+                    <!-- Recent Bookings Table -->
+                    <section class="card bookings-card" aria-labelledby="bookingsHeading">
+                        <div class="card-header bookings-header">
+                            <div>
+                                <span class="eyebrow">Latest Activity</span>
+                                <h2 class="card-title" id="bookingsHeading">Recent Bookings</h2>
+                            </div>
+                            <div class="bookings-toolbar">
+                                <div class="filter-pills" role="group" aria-label="Filter bookings by status">
+                                    <button type="button" class="filter-pill active" data-status-filter="all" aria-pressed="true">All</button>
+                                    <button type="button" class="filter-pill" data-status-filter="Confirmed" aria-pressed="false">Confirmed</button>
+                                    <button type="button" class="filter-pill" data-status-filter="Pending" aria-pressed="false">Pending</button>
+                                    <button type="button" class="filter-pill" data-status-filter="Cancelled" aria-pressed="false">Cancelled</button>
+                                </div>
+                                <button type="button" class="btn btn-secondary btn-sm" data-nav-shortcut="bookings">
+                                    <span>View All Bookings</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Reference</th>
+                                        <th scope="col">Customer</th>
+                                        <th scope="col">Tour Package</th>
+                                        <th scope="col">Booking Date</th>
+                                        <th scope="col" class="col-center">Participants</th>
+                                        <th scope="col">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="bookingsTableBody">
+                                    <!-- Populated by app.js -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </section>
+
+                <!-- Destinations Management View (Milestone 2) -->
+                <section class="view" id="destinationsView" aria-label="Destinations Management" hidden>
+                    <!-- Populated dynamically by assets/js/destinations.js -->
+                </section>
+
+                <!-- Tour Packages Management View (Milestone 3) -->
+                <section class="view" id="tourPackagesView" aria-label="Tour Packages Management" hidden>
+                    <!-- Populated dynamically by assets/js/tour-packages.js -->
+                </section>
+
+                <!-- Tour Guides Management View (Milestone 4) -->
+                <section class="view" id="tourGuidesView" aria-label="Tour Guides Management" hidden>
+                    <!-- Populated dynamically by assets/js/tour-guides.js -->
+                </section>
+
+                <!-- Tour Schedules Management View (Milestone 5) -->
+                <section class="view" id="tourSchedulesView" aria-label="Tour Schedules &amp; Guide Assignment" hidden>
+                    <!-- Populated dynamically by assets/js/tour-schedules.js -->
+                </section>
+
+                <!-- Bookings Management View (Milestone 6) -->
+                <section class="view" id="bookingsView" aria-label="Bookings Management" hidden>
+                    <!-- Populated dynamically by assets/js/bookings.js -->
+                </section>
+
+                <!-- Staff User Management View (Milestone 8 — Admin Only) -->
+                <section class="view" id="usersView" aria-label="User Management" hidden>
+                    <!-- Populated dynamically by assets/js/users.js -->
+                </section>
+
+                <!-- Reports & Analytics View (Milestone 9 — Admin & Manager) -->
+                <section class="view" id="reportsView" aria-label="Reports and Analytics" hidden>
+                    <!-- Populated dynamically by assets/js/reports.js -->
+                </section>
+
+                <!-- Tour Guide Role Dashboard (Milestone 8) -->
+                <section class="view" id="guideDashboardView" aria-label="Tour Guide Dashboard" hidden>
+                    <!-- Populated dynamically by app.js for Tour Guide role -->
+                </section>
+
+                <!-- RBAC Access Denied View (Milestone 8) -->
+                <section class="view" id="accessDeniedView" aria-live="polite" hidden>
+                    <!-- Populated dynamically by app.js -->
+                </section>
+
+                <!-- Placeholder View for Unimplemented Modules -->
+                <section class="view" id="placeholderView" aria-live="polite" hidden>
+                    <!-- Populated dynamically by app.js -->
+                </section>
+
+                <!-- Subtle Footer -->
+                <footer class="app-footer">
+                    <span>Group 5 Tour Management System &middot; Web Services Course Project</span>
+                    <span>Static Frontend Prototype &middot; Fictional Sample Data</span>
+                </footer>
+            </main>
+        </div>
+    </div>
+
+    <!-- Destination Add / Edit Modal -->
+    <div class="modal-backdrop" id="destinationFormModal" role="dialog" aria-modal="true" aria-labelledby="destFormModalTitle" hidden>
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow" id="destFormEyebrow">Destination Record</span>
+                    <h2 class="modal-title" id="destFormModalTitle">Add New Destination</h2>
+                </div>
+                <button type="button" class="icon-btn" data-modal-close="destinationFormModal" aria-label="Close destination form">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <form id="destinationForm" class="modal-body" novalidate>
+                <input type="hidden" id="destIdInput" name="id">
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="destNameInput" class="form-label">Destination Name <span class="req" aria-hidden="true">*</span></label>
+                        <input type="text" id="destNameInput" name="name" class="form-control" placeholder="e.g., Danakil Depression" required aria-describedby="destNameError">
+                        <span class="field-error" id="destNameError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="destCityInput" class="form-label">City or Area <span class="req" aria-hidden="true">*</span></label>
+                        <input type="text" id="destCityInput" name="city" class="form-control" placeholder="e.g., Afdera / Dallol" required aria-describedby="destCityError">
+                        <span class="field-error" id="destCityError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="destRegionInput" class="form-label">Region <span class="req" aria-hidden="true">*</span></label>
+                        <select id="destRegionInput" name="region" class="form-control" required aria-describedby="destRegionError">
+                            <option value="">Select Ethiopian region...</option>
+                        </select>
+                        <span class="field-error" id="destRegionError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="destStatusInput" class="form-label">Status <span class="req" aria-hidden="true">*</span></label>
+                        <select id="destStatusInput" name="status" class="form-control" required>
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="destShortDescInput" class="form-label">Short Description <span class="req" aria-hidden="true">*</span></label>
+                    <textarea id="destShortDescInput" name="shortDescription" class="form-control form-textarea-sm" rows="2" maxlength="160" placeholder="Concise one-sentence summary shown on destination cards..." required aria-describedby="destShortDescError"></textarea>
+                    <div class="field-meta">
+                        <span class="field-error" id="destShortDescError" role="alert"></span>
+                        <span class="char-count" id="shortDescCount">0 / 160</span>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="destFullDescInput" class="form-label">Full Description <span class="req" aria-hidden="true">*</span></label>
+                    <textarea id="destFullDescInput" name="fullDescription" class="form-control" rows="4" placeholder="Detailed cultural, natural, and travel highlights shown in View Details..." required aria-describedby="destFullDescError"></textarea>
+                    <span class="field-error" id="destFullDescError" role="alert"></span>
+                </div>
+
+                <div class="form-group">
+                    <span class="form-label">Destination Image <span class="req" aria-hidden="true">*</span></span>
+                    <div class="image-picker-layout">
+                        <div class="image-preview-box">
+                            <img id="destImagePreview" src="assets/images/lalibela.jpg" alt="Selected destination preview">
+                            <span class="image-preview-tag">Live Preview</span>
+                        </div>
+
+                        <div class="image-picker-controls">
+                            <div class="form-sublabel">Choose a local preset photo:</div>
+                            <div class="preset-thumbs" id="destPresetThumbs" role="radiogroup" aria-label="Preset destination photographs">
+                                <!-- Populated by destinations.js -->
+                            </div>
+
+                            <div class="upload-row">
+                                <label for="destImageFileInput" class="btn btn-secondary btn-sm upload-trigger">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                        <polyline points="17 8 12 3 7 8"></polyline>
+                                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                                    </svg>
+                                    <span>Upload Local Image</span>
+                                </label>
+                                <input type="file" id="destImageFileInput" accept="image/jpeg,image/png,image/webp" class="visually-hidden">
+                                <span class="upload-hint" id="destUploadHint">JPG, PNG, or WebP (max 1.5 MB for localStorage)</span>
+                            </div>
+                        </div>
+                    </div>
+                    <input type="hidden" id="destImageValueInput" name="image">
+                    <span class="field-error" id="destImageError" role="alert"></span>
+                </div>
+
+                <div class="modal-notice">
+                    Demo prototype notice: Changes are saved in your browser&rsquo;s <code>localStorage</code> and are not persisted to a MySQL database.
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-modal-close="destinationFormModal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="destSaveBtn">Save Destination</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Destination Detail Modal -->
+    <div class="modal-backdrop" id="destinationDetailModal" role="dialog" aria-modal="true" aria-labelledby="destDetailTitle" hidden>
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="detail-hero">
+                <img id="destDetailImage" src="assets/images/lalibela.jpg" alt="">
+                <button type="button" class="detail-close-btn" data-modal-close="destinationDetailModal" aria-label="Close destination details">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+                <div class="detail-hero-overlay">
+                    <div class="detail-badges">
+                        <span class="status-badge" id="destDetailStatus">Active</span>
+                        <span class="detail-region-chip" id="destDetailRegionChip">Region</span>
+                    </div>
+                    <h2 id="destDetailTitle">Destination Name</h2>
+                    <p class="detail-location" id="destDetailLocation">City, Region</p>
+                </div>
+            </div>
+
+            <div class="modal-body detail-body">
+                <div class="detail-stats-row">
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Tour Packages (Demo)</span>
+                        <strong id="destDetailPackages">0</strong>
+                    </div>
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Created Date</span>
+                        <strong id="destDetailCreated">—</strong>
+                    </div>
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Record ID</span>
+                        <strong class="mono-id" id="destDetailId">—</strong>
+                    </div>
+                </div>
+
+                <div class="detail-text-block">
+                    <h3>Summary</h3>
+                    <p id="destDetailShortDesc"></p>
+                </div>
+
+                <div class="detail-text-block">
+                    <h3>Overview &amp; Highlights</h3>
+                    <p id="destDetailFullDesc"></p>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-modal-close="destinationDetailModal">Close</button>
+                    <button type="button" class="btn btn-primary" id="destDetailEditBtn">Edit Destination</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete Destination Confirmation Modal -->
+    <div class="modal-backdrop" id="destinationDeleteModal" role="dialog" aria-modal="true" aria-labelledby="destDeleteTitle" hidden>
+        <div class="modal-dialog modal-sm" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow">Confirm Action</span>
+                    <h2 class="modal-title" id="destDeleteTitle">Delete Destination</h2>
+                </div>
+                <button type="button" class="icon-btn" data-modal-close="destinationDeleteModal" aria-label="Cancel deletion">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body delete-body">
+                <div class="delete-warning-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                        <line x1="12" y1="9" x2="12" y2="13"></line>
+                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                    </svg>
+                </div>
+                <p>
+                    Are you sure you want to permanently remove
+                    <strong id="destDeleteTargetName">this destination</strong>
+                    from the local prototype dataset?
+                </p>
+                <span class="delete-note">This action only updates your browser&rsquo;s <code>localStorage</code> and can be reversed by resetting demo data.</span>
+
+                <div class="modal-footer modal-footer-center">
+                    <button type="button" class="btn btn-secondary" data-modal-close="destinationDeleteModal">Cancel</button>
+                    <button type="button" class="btn btn-danger" id="destConfirmDeleteBtn">Confirm Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tour Package Add / Edit Modal (Milestone 3) -->
+    <div class="modal-backdrop" id="packageFormModal" role="dialog" aria-modal="true" aria-labelledby="pkgFormModalTitle" hidden>
+        <div class="modal-dialog modal-xl" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow" id="pkgFormEyebrow">New Package</span>
+                    <h2 class="modal-title" id="pkgFormModalTitle">Add New Tour Package</h2>
+                </div>
+                <button type="button" class="icon-btn" data-pkg-modal-close="packageFormModal" aria-label="Close tour package form">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <form id="packageForm" class="modal-body" novalidate>
+                <input type="hidden" id="pkgIdInput" name="id">
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="pkgNameInput" class="form-label">Package Name <span class="req" aria-hidden="true">*</span></label>
+                        <input type="text" id="pkgNameInput" name="name" class="form-control" placeholder="e.g., Southern Cultural Circuit" required aria-describedby="pkgNameError">
+                        <span class="field-error" id="pkgNameError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="pkgStatusInput" class="form-label">Status <span class="req" aria-hidden="true">*</span></label>
+                        <select id="pkgStatusInput" name="status" class="form-control" required>
+                            <option value="Draft">Draft</option>
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-grid form-grid-3">
+                    <div class="form-group">
+                        <label for="pkgDurationInput" class="form-label">Duration (Days) <span class="req" aria-hidden="true">*</span></label>
+                        <input type="number" id="pkgDurationInput" name="durationDays" class="form-control" min="1" max="60" step="1" placeholder="e.g., 5" required aria-describedby="pkgDurationError">
+                        <span class="field-error" id="pkgDurationError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="pkgPriceInput" class="form-label">Price (USD, Demo) <span class="req" aria-hidden="true">*</span></label>
+                        <input type="number" id="pkgPriceInput" name="price" class="form-control" min="0" step="1" placeholder="e.g., 950" required aria-describedby="pkgPriceError">
+                        <span class="field-error" id="pkgPriceError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="pkgCapacityInput" class="form-label">Max Participants <span class="req" aria-hidden="true">*</span></label>
+                        <input type="number" id="pkgCapacityInput" name="maxParticipants" class="form-control" min="1" max="200" step="1" placeholder="e.g., 12" required aria-describedby="pkgCapacityError">
+                        <span class="field-error" id="pkgCapacityError" role="alert"></span>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="pkgShortDescInput" class="form-label">Short Description <span class="req" aria-hidden="true">*</span></label>
+                    <textarea id="pkgShortDescInput" name="shortDescription" class="form-control form-textarea-sm" rows="2" maxlength="160" placeholder="Brief summary shown on package cards..." required aria-describedby="pkgShortDescError"></textarea>
+                    <div class="field-meta">
+                        <span class="field-error" id="pkgShortDescError" role="alert"></span>
+                        <span class="char-count" id="pkgShortDescCount">0 / 160</span>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="pkgFullDescInput" class="form-label">Full Description <span class="req" aria-hidden="true">*</span></label>
+                    <textarea id="pkgFullDescInput" name="fullDescription" class="form-control" rows="3" placeholder="Complete package overview shown in Package Details..." required aria-describedby="pkgFullDescError"></textarea>
+                    <span class="field-error" id="pkgFullDescError" role="alert"></span>
+                </div>
+
+                <!-- Destination Relationship Selector (reads live from DestinationsModule) -->
+                <div class="form-group">
+                    <div class="label-with-meta">
+                        <span class="form-label">Select Destinations <span class="req" aria-hidden="true">*</span></span>
+                        <span class="form-sublabel-inline" id="pkgDestSelectedCount">0 selected</span>
+                    </div>
+                    <div class="dest-checkbox-grid" id="pkgDestinationCheckboxes" role="group" aria-label="Available destinations">
+                        <!-- Populated dynamically from DestinationsModule.getRecords() -->
+                    </div>
+                    <span class="field-error" id="pkgDestinationsError" role="alert"></span>
+                </div>
+
+                <!-- Cover Image Picker -->
+                <div class="form-group">
+                    <span class="form-label">Cover Photograph <span class="req" aria-hidden="true">*</span></span>
+                    <div class="image-picker-layout">
+                        <div class="image-preview-box">
+                            <img id="pkgImagePreview" src="assets/images/lalibela.jpg" alt="Selected package cover preview">
+                            <span class="image-preview-tag">Live Preview</span>
+                        </div>
+                        <div class="image-picker-controls">
+                            <div class="form-sublabel">Choose a local preset photo:</div>
+                            <div class="preset-thumbs" id="pkgPresetThumbs" role="radiogroup" aria-label="Preset tour cover photographs">
+                                <!-- Populated by tour-packages.js -->
+                            </div>
+                            <div class="upload-row">
+                                <label for="pkgImageFileInput" class="btn btn-secondary btn-sm upload-trigger">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                        <polyline points="17 8 12 3 7 8"></polyline>
+                                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                                    </svg>
+                                    <span>Upload Local Image</span>
+                                </label>
+                                <input type="file" id="pkgImageFileInput" accept="image/jpeg,image/png,image/webp" class="visually-hidden">
+                                <span class="upload-hint" id="pkgUploadHint">JPG, PNG, or WebP (max 1.5 MB for localStorage)</span>
+                            </div>
+                        </div>
+                    </div>
+                    <input type="hidden" id="pkgImageValueInput" name="coverImage">
+                    <span class="field-error" id="pkgImageError" role="alert"></span>
+                </div>
+
+                <!-- Day-by-Day Itinerary Builder -->
+                <div class="form-group">
+                    <div class="itinerary-builder-header">
+                        <div>
+                            <span class="form-label">Day-by-Day Itinerary <span class="req" aria-hidden="true">*</span></span>
+                            <span class="form-sublabel-inline">Add each day&rsquo;s title, activity details, and optional destination.</span>
+                        </div>
+                        <button type="button" class="btn btn-secondary btn-sm" id="pkgAddItineraryDayBtn">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="12" y1="5" x2="12" y2="19"></line>
+                                <line x1="5" y1="12" x2="19" y2="12"></line>
+                            </svg>
+                            <span>Add Day</span>
+                        </button>
+                    </div>
+                    <div class="itinerary-builder-list" id="pkgItineraryList">
+                        <!-- Populated dynamically by tour-packages.js -->
+                    </div>
+                    <span class="field-error" id="pkgItineraryError" role="alert"></span>
+                </div>
+
+                <div class="modal-notice">
+                    Demo prototype notice: Packages store <strong>destination IDs</strong> (linked live to Destinations) and persist in browser <code>localStorage</code> (<code>g5-tour-packages-v1</code>).
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-pkg-modal-close="packageFormModal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="pkgSaveBtn">Save Package</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Tour Package Detail Modal -->
+    <div class="modal-backdrop" id="packageDetailModal" role="dialog" aria-modal="true" aria-labelledby="pkgDetailTitle" hidden>
+        <div class="modal-dialog modal-xl" role="document">
+            <div class="detail-hero">
+                <img id="pkgDetailImage" src="assets/images/lalibela.jpg" alt="">
+                <button type="button" class="detail-close-btn" data-pkg-modal-close="packageDetailModal" aria-label="Close package details">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+                <div class="detail-hero-overlay">
+                    <div class="detail-badges">
+                        <span class="status-badge" id="pkgDetailStatus">Active</span>
+                        <span class="detail-region-chip" id="pkgDetailDurationChip">7 Days</span>
+                        <span class="detail-region-chip detail-price-chip" id="pkgDetailPriceChip">$0</span>
+                    </div>
+                    <h2 id="pkgDetailTitle">Package Name</h2>
+                    <p class="detail-location" id="pkgDetailSummaryLine">Demonstration tour package</p>
+                </div>
+            </div>
+
+            <div class="modal-body detail-body">
+                <div class="detail-stats-row detail-stats-row-4">
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Duration</span>
+                        <strong id="pkgDetailDuration">—</strong>
+                    </div>
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Price (Demo)</span>
+                        <strong id="pkgDetailPrice">—</strong>
+                    </div>
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Capacity / Bookings (Demo)</span>
+                        <strong id="pkgDetailCapacity">—</strong>
+                    </div>
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Created Date</span>
+                        <strong id="pkgDetailCreated">—</strong>
+                    </div>
+                </div>
+
+                <div class="detail-text-block">
+                    <h3>Included Destinations</h3>
+                    <div class="dest-ref-list" id="pkgDetailDestinations"></div>
+                </div>
+
+                <div class="detail-text-block">
+                    <h3>Package Overview</h3>
+                    <p id="pkgDetailFullDesc"></p>
+                </div>
+
+                <div class="detail-text-block">
+                    <h3>Day-by-Day Itinerary</h3>
+                    <div class="itinerary-timeline" id="pkgDetailItinerary"></div>
+                </div>
+
+                <div class="detail-id-note">
+                    Record ID: <code id="pkgDetailId">—</code> &middot; Destination references resolve dynamically from DestinationsModule.
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-pkg-modal-close="packageDetailModal">Close</button>
+                    <button type="button" class="btn btn-primary" id="pkgDetailEditBtn">Edit Package</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete Tour Package Confirmation Modal -->
+    <div class="modal-backdrop" id="packageDeleteModal" role="dialog" aria-modal="true" aria-labelledby="pkgDeleteTitle" hidden>
+        <div class="modal-dialog modal-sm" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow">Confirm Action</span>
+                    <h2 class="modal-title" id="pkgDeleteTitle">Delete Tour Package</h2>
+                </div>
+                <button type="button" class="icon-btn" data-pkg-modal-close="packageDeleteModal" aria-label="Cancel deletion">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body delete-body">
+                <div class="delete-warning-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                        <line x1="12" y1="9" x2="12" y2="13"></line>
+                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                    </svg>
+                </div>
+                <p>
+                    Are you sure you want to permanently remove
+                    <strong id="pkgDeleteTargetName">this tour package</strong>
+                    from the local prototype dataset?
+                </p>
+                <span class="delete-note">This only updates browser <code>localStorage</code> and will not delete any linked destinations.</span>
+
+                <div class="modal-footer modal-footer-center">
+                    <button type="button" class="btn btn-secondary" data-pkg-modal-close="packageDeleteModal">Cancel</button>
+                    <button type="button" class="btn btn-danger" id="pkgConfirmDeleteBtn">Confirm Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tour Guide Add / Edit Modal (Milestone 4) -->
+    <div class="modal-backdrop" id="guideFormModal" role="dialog" aria-modal="true" aria-labelledby="guideFormModalTitle" hidden>
+        <div class="modal-dialog modal-xl" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow" id="guideFormEyebrow">New Guide Profile</span>
+                    <h2 class="modal-title" id="guideFormModalTitle">Add New Tour Guide</h2>
+                </div>
+                <button type="button" class="icon-btn" data-guide-modal-close="guideFormModal" aria-label="Close tour guide form">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <form id="guideForm" class="modal-body" novalidate>
+                <input type="hidden" id="guideIdInput" name="id">
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="guideNameInput" class="form-label">Full Name <span class="req" aria-hidden="true">*</span></label>
+                        <input type="text" id="guideNameInput" name="fullName" class="form-control" placeholder="e.g., Solomon Girma" required aria-describedby="guideNameError">
+                        <span class="field-error" id="guideNameError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="guideEmailInput" class="form-label">Email Address <span class="req" aria-hidden="true">*</span></label>
+                        <input type="email" id="guideEmailInput" name="email" class="form-control" placeholder="e.g., solomon.girma@group5tours.example" required aria-describedby="guideEmailError">
+                        <span class="field-error" id="guideEmailError" role="alert"></span>
+                    </div>
+                </div>
+
+                <div class="form-grid form-grid-3">
+                    <div class="form-group">
+                        <label for="guidePhoneInput" class="form-label">Phone Number <span class="req" aria-hidden="true">*</span></label>
+                        <input type="tel" id="guidePhoneInput" name="phone" class="form-control" placeholder="e.g., +251 900 104 209" required aria-describedby="guidePhoneError">
+                        <span class="field-error" id="guidePhoneError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="guideExpInput" class="form-label">Years of Experience <span class="req" aria-hidden="true">*</span></label>
+                        <input type="number" id="guideExpInput" name="yearsExperience" class="form-control" min="0" max="60" step="1" placeholder="e.g., 5" required aria-describedby="guideExpError">
+                        <span class="field-error" id="guideExpError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="guideAvailabilityInput" class="form-label">Availability <span class="req" aria-hidden="true">*</span></label>
+                        <select id="guideAvailabilityInput" name="availability" class="form-control" required>
+                            <option value="Available">Available</option>
+                            <option value="On Tour">On Tour</option>
+                            <option value="Unavailable">Unavailable</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="guideStatusInput" class="form-label">Profile Status <span class="req" aria-hidden="true">*</span></label>
+                        <select id="guideStatusInput" name="status" class="form-control" required>
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="guideCertsInput" class="form-label">Certifications <span class="optional-tag">(Optional)</span></label>
+                        <input type="text" id="guideCertsInput" name="certifications" class="form-control" placeholder="e.g., Licensed National Guide, First Aid">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="guideBioInput" class="form-label">Professional Biography <span class="req" aria-hidden="true">*</span></label>
+                    <textarea id="guideBioInput" name="bio" class="form-control" rows="3" maxlength="500" placeholder="Highlight guiding style, regional knowledge, and guest experience..." required aria-describedby="guideBioError"></textarea>
+                    <div class="field-meta">
+                        <span class="field-error" id="guideBioError" role="alert"></span>
+                        <span class="char-count" id="guideBioCount">0 / 500</span>
+                    </div>
+                </div>
+
+                <!-- Languages Spoken Multi-Select -->
+                <div class="form-group">
+                    <div class="label-with-meta">
+                        <span class="form-label">Languages Spoken <span class="req" aria-hidden="true">*</span></span>
+                        <span class="form-sublabel-inline" id="guideLangCount">0 selected</span>
+                    </div>
+                    <div class="tag-checkbox-grid" id="guideLanguagesGroup" role="group" aria-label="Languages spoken">
+                        <!-- Populated by tour-guides.js -->
+                    </div>
+                    <span class="field-error" id="guideLanguagesError" role="alert"></span>
+                </div>
+
+                <!-- Areas of Expertise / Specialties Multi-Select -->
+                <div class="form-group">
+                    <div class="label-with-meta">
+                        <span class="form-label">Areas of Expertise / Tour Specialties <span class="req" aria-hidden="true">*</span></span>
+                        <span class="form-sublabel-inline" id="guideSpecCount">0 selected</span>
+                    </div>
+                    <div class="tag-checkbox-grid" id="guideSpecialtiesGroup" role="group" aria-label="Tour specialties">
+                        <!-- Populated by tour-guides.js -->
+                    </div>
+                    <span class="field-error" id="guideSpecialtiesError" role="alert"></span>
+                </div>
+
+                <!-- Profile Image Picker -->
+                <div class="form-group">
+                    <span class="form-label">Profile Image <span class="optional-tag">(Optional — falls back to initials)</span></span>
+                    <div class="guide-image-picker">
+                        <div class="guide-preview-frame" id="guideImagePreviewFrame">
+                            <img id="guideImagePreview" src="assets/images/guide-abebe.jpg" alt="Selected guide portrait preview">
+                            <span class="guide-preview-initials" id="guidePreviewInitials" hidden>TG</span>
+                        </div>
+                        <div class="image-picker-controls">
+                            <div class="form-sublabel">Choose a fictional preset portrait:</div>
+                            <div class="preset-portraits" id="guidePresetThumbs" role="radiogroup" aria-label="Preset fictional guide portraits">
+                                <!-- Populated by tour-guides.js -->
+                            </div>
+                            <div class="upload-row">
+                                <label for="guideImageFileInput" class="btn btn-secondary btn-sm upload-trigger">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                        <polyline points="17 8 12 3 7 8"></polyline>
+                                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                                    </svg>
+                                    <span>Upload Photo</span>
+                                </label>
+                                <input type="file" id="guideImageFileInput" accept="image/jpeg,image/png,image/webp" class="visually-hidden">
+                                <button type="button" class="btn btn-ghost btn-sm" id="guideClearImageBtn">Use Initials Only</button>
+                                <span class="upload-hint" id="guideUploadHint">JPG, PNG, or WebP (max 1.5 MB for localStorage)</span>
+                            </div>
+                        </div>
+                    </div>
+                    <input type="hidden" id="guideImageValueInput" name="profileImage">
+                    <span class="field-error" id="guideImageError" role="alert"></span>
+                </div>
+
+                <div class="modal-notice">
+                    <strong>Security boundary:</strong> This form manages the guide&rsquo;s <em>professional profile</em> only. No passwords or login credentials are collected or stored. Data persists locally in <code>localStorage</code> (<code>g5-tour-guides-v1</code>); future PHP accounts will link via <code>userId</code>.
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-guide-modal-close="guideFormModal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="guideSaveBtn">Save Guide Profile</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Tour Guide Detail Modal -->
+    <div class="modal-backdrop" id="guideDetailModal" role="dialog" aria-modal="true" aria-labelledby="guideDetailName" hidden>
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-header guide-detail-header">
+                <div class="guide-detail-identity">
+                    <div class="guide-avatar guide-avatar-xl" id="guideDetailAvatar"></div>
+                    <div class="guide-detail-title-group">
+                        <div class="detail-badges">
+                            <span class="status-badge" id="guideDetailStatus">Active</span>
+                            <span class="status-badge" id="guideDetailAvailability">Available</span>
+                        </div>
+                        <h2 class="modal-title" id="guideDetailName">Guide Name</h2>
+                        <span class="guide-detail-sub" id="guideDetailExperience">0 years experience</span>
+                    </div>
+                </div>
+                <button type="button" class="icon-btn" data-guide-modal-close="guideDetailModal" aria-label="Close guide profile">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="modal-body detail-body">
+                <!-- Quick Status & Availability Controls -->
+                <div class="guide-quick-controls">
+                    <div class="guide-quick-field">
+                        <label for="guideDetailAvailabilitySelect" class="form-label-sm">Update Availability</label>
+                        <select id="guideDetailAvailabilitySelect" class="form-control form-control-sm">
+                            <option value="Available">Available</option>
+                            <option value="On Tour">On Tour</option>
+                            <option value="Unavailable">Unavailable</option>
+                        </select>
+                    </div>
+                    <div class="guide-quick-field">
+                        <span class="form-label-sm">Profile Status</span>
+                        <button type="button" class="btn btn-secondary btn-sm" id="guideDetailToggleStatusBtn">Mark Inactive</button>
+                    </div>
+                </div>
+
+                <div class="detail-stats-row detail-stats-row-4">
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Experience</span>
+                        <strong id="guideDetailExpBox">—</strong>
+                    </div>
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Date Added</span>
+                        <strong id="guideDetailDateAdded">—</strong>
+                    </div>
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Login Account Link</span>
+                        <strong id="guideDetailAccountLink">Unlinked (future)</strong>
+                    </div>
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Guide ID</span>
+                        <strong class="mono-id" id="guideDetailId">—</strong>
+                    </div>
+                </div>
+
+                <div class="guide-contact-grid">
+                    <div class="guide-contact-item">
+                        <span class="detail-stat-label">Email Address</span>
+                        <strong id="guideDetailEmail">—</strong>
+                    </div>
+                    <div class="guide-contact-item">
+                        <span class="detail-stat-label">Phone Number</span>
+                        <strong id="guideDetailPhone">—</strong>
+                    </div>
+                </div>
+
+                <div class="detail-text-block">
+                    <h3>Professional Biography</h3>
+                    <p id="guideDetailBio"></p>
+                </div>
+
+                <div class="detail-text-block">
+                    <h3>Languages Spoken</h3>
+                    <div class="dest-ref-list" id="guideDetailLanguages"></div>
+                </div>
+
+                <div class="detail-text-block">
+                    <h3>Areas of Expertise</h3>
+                    <div class="dest-ref-list" id="guideDetailSpecialties"></div>
+                </div>
+
+                <div class="detail-text-block">
+                    <h3>Certifications</h3>
+                    <p id="guideDetailCertifications"></p>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-guide-modal-close="guideDetailModal">Close</button>
+                    <button type="button" class="btn btn-primary" id="guideDetailEditBtn">Edit Guide Profile</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete Tour Guide Confirmation Modal -->
+    <div class="modal-backdrop" id="guideDeleteModal" role="dialog" aria-modal="true" aria-labelledby="guideDeleteTitle" hidden>
+        <div class="modal-dialog modal-sm" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow">Confirm Action</span>
+                    <h2 class="modal-title" id="guideDeleteTitle">Delete Tour Guide</h2>
+                </div>
+                <button type="button" class="icon-btn" data-guide-modal-close="guideDeleteModal" aria-label="Cancel deletion">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body delete-body">
+                <div class="delete-warning-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                        <line x1="12" y1="9" x2="12" y2="13"></line>
+                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                    </svg>
+                </div>
+                <p>
+                    Are you sure you want to permanently remove
+                    <strong id="guideDeleteTargetName">this tour guide</strong>
+                    from the local prototype directory?
+                </p>
+                <span class="delete-note">This only updates browser <code>localStorage</code> and can be restored via Reset Demo.</span>
+
+                <div class="modal-footer modal-footer-center">
+                    <button type="button" class="btn btn-secondary" data-guide-modal-close="guideDeleteModal">Cancel</button>
+                    <button type="button" class="btn btn-danger" id="guideConfirmDeleteBtn">Confirm Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tour Schedule Add / Edit Modal (Milestone 5) -->
+    <div class="modal-backdrop" id="scheduleFormModal" role="dialog" aria-modal="true" aria-labelledby="schedFormModalTitle" hidden>
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow" id="schedFormEyebrow">New Schedule</span>
+                    <h2 class="modal-title" id="schedFormModalTitle">Create Tour Schedule</h2>
+                </div>
+                <button type="button" class="icon-btn" data-sched-modal-close="scheduleFormModal" aria-label="Close schedule form">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <form id="scheduleForm" class="modal-body" novalidate>
+                <input type="hidden" id="schedIdInput" name="id">
+
+                <div class="form-group">
+                    <label for="schedPackageSelect" class="form-label">Tour Package <span class="req" aria-hidden="true">*</span></label>
+                    <select id="schedPackageSelect" name="packageId" class="form-control" required aria-describedby="schedPackageError">
+                        <option value="">Select a tour package...</option>
+                    </select>
+                    <span class="field-error" id="schedPackageError" role="alert"></span>
+                </div>
+
+                <!-- Auto-resolved Destination & Duration Summary -->
+                <div class="sched-pkg-preview" id="schedPackagePreview" hidden>
+                    <div class="sched-pkg-preview-row">
+                        <span class="sched-preview-label">Associated Destinations</span>
+                        <div class="dest-ref-list" id="schedPreviewDestinations"></div>
+                    </div>
+                    <div class="sched-pkg-preview-meta">
+                        <span>Duration: <strong id="schedPreviewDuration">—</strong></span>
+                        <span>Default Capacity: <strong id="schedPreviewCapacity">—</strong></span>
+                    </div>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="schedDepartureInput" class="form-label">Departure Date <span class="req" aria-hidden="true">*</span></label>
+                        <input type="date" id="schedDepartureInput" name="departureDate" class="form-control" required aria-describedby="schedDepartureError">
+                        <span class="field-error" id="schedDepartureError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="schedReturnInput" class="form-label">Return Date <span class="req" aria-hidden="true">*</span></label>
+                        <input type="date" id="schedReturnInput" name="returnDate" class="form-control" required aria-describedby="schedReturnError">
+                        <span class="field-error" id="schedReturnError" role="alert"></span>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <div class="label-with-meta">
+                        <label for="schedGuideSelect" class="form-label">Assigned Tour Guide <span class="req" aria-hidden="true">*</span></label>
+                        <span class="form-sublabel-inline">Active &amp; available guides only</span>
+                    </div>
+                    <select id="schedGuideSelect" name="guideId" class="form-control" required aria-describedby="schedGuideError">
+                        <option value="">Select an available guide...</option>
+                    </select>
+                    <span class="field-error" id="schedGuideError" role="alert"></span>
+                </div>
+
+                <div class="form-grid form-grid-3">
+                    <div class="form-group">
+                        <label for="schedCapacityInput" class="form-label">Max Participants <span class="req" aria-hidden="true">*</span></label>
+                        <input type="number" id="schedCapacityInput" name="maxParticipants" class="form-control" min="1" max="200" step="1" required aria-describedby="schedCapacityError">
+                        <span class="field-error" id="schedCapacityError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="schedBookedInput" class="form-label">Booked Participants</label>
+                        <input type="number" id="schedBookedInput" name="bookedParticipants" class="form-control form-control-readonly" min="0" max="200" step="1" value="0" readonly aria-describedby="schedBookedError">
+                        <span class="field-hint">Auto-synced from Bookings Management</span>
+                        <span class="field-error" id="schedBookedError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="schedStatusSelect" class="form-label">Schedule Status <span class="req" aria-hidden="true">*</span></label>
+                        <select id="schedStatusSelect" name="status" class="form-control" required>
+                            <option value="Upcoming">Upcoming</option>
+                            <option value="Ongoing">Ongoing</option>
+                            <option value="Completed">Completed</option>
+                            <option value="Cancelled">Cancelled</option>
+                        </select>
+                        <span class="field-hint" id="schedSuggestedStatusHint">Date-based default applied automatically</span>
+                    </div>
+                </div>
+
+                <!-- Live Seat Availability Meter -->
+                <div class="capacity-preview-box" id="schedCapacityPreview">
+                    <div class="capacity-preview-top">
+                        <span>Available Spaces: <strong id="schedAvailableSpaces">0</strong></span>
+                        <span class="capacity-ratio" id="schedCapacityRatio">0 / 0 booked</span>
+                    </div>
+                    <div class="capacity-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="schedCapacityBar">
+                        <span class="capacity-bar-fill" id="schedCapacityBarFill"></span>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="schedNotesInput" class="form-label">Departure Notes <span class="optional-tag">(Optional)</span></label>
+                    <textarea id="schedNotesInput" name="notes" class="form-control form-textarea-sm" rows="2" maxlength="300" placeholder="Meeting point, flight note, or gear briefing reminder..."></textarea>
+                </div>
+
+                <div class="modal-notice">
+                    <strong>Conflict protection:</strong> Stores <code>packageId</code> and <code>guideId</code> references only in <code>g5-tour-schedules-v1</code>. Blocks overlapping assignments for the same guide and keeps guide availability synchronized.
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-sched-modal-close="scheduleFormModal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="schedSaveBtn">Save Schedule</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Tour Schedule Detail Modal -->
+    <div class="modal-backdrop" id="scheduleDetailModal" role="dialog" aria-modal="true" aria-labelledby="schedDetailTitle" hidden>
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-header">
+                <div>
+                    <div class="detail-badges">
+                        <span class="ref-code" id="schedDetailIdCode">SCH-0000</span>
+                        <span class="status-badge" id="schedDetailStatus">Upcoming</span>
+                    </div>
+                    <h2 class="modal-title" id="schedDetailTitle">Package Title</h2>
+                    <span class="guide-detail-sub" id="schedDetailDates">—</span>
+                </div>
+                <button type="button" class="icon-btn" data-sched-modal-close="scheduleDetailModal" aria-label="Close schedule details">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="modal-body detail-body">
+                <div class="guide-quick-controls">
+                    <div class="guide-quick-field">
+                        <label for="schedDetailStatusSelect" class="form-label-sm">Update Schedule Status</label>
+                        <select id="schedDetailStatusSelect" class="form-control form-control-sm">
+                            <option value="Upcoming">Upcoming</option>
+                            <option value="Ongoing">Ongoing</option>
+                            <option value="Completed">Completed</option>
+                            <option value="Cancelled">Cancelled</option>
+                        </select>
+                    </div>
+                    <div class="guide-quick-field">
+                        <span class="form-label-sm">Date-Based Status</span>
+                        <span class="sched-date-suggestion" id="schedDetailSuggested">—</span>
+                    </div>
+                </div>
+
+                <div class="detail-stats-row detail-stats-row-4">
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Departure</span>
+                        <strong id="schedDetailDeparture">—</strong>
+                    </div>
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Return</span>
+                        <strong id="schedDetailReturn">—</strong>
+                    </div>
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Capacity / Booked</span>
+                        <strong id="schedDetailCapacity">—</strong>
+                    </div>
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Available Spaces</span>
+                        <strong id="schedDetailAvailable">—</strong>
+                    </div>
+                </div>
+
+                <div class="detail-text-block">
+                    <h3>Associated Destinations</h3>
+                    <div class="dest-ref-list" id="schedDetailDestinations"></div>
+                </div>
+
+                <div class="detail-text-block">
+                    <h3>Assigned Tour Guide</h3>
+                    <div class="sched-guide-detail-card" id="schedDetailGuideCard"></div>
+                </div>
+
+                <div class="detail-text-block">
+                    <h3>Departure Notes</h3>
+                    <p id="schedDetailNotes"></p>
+                </div>
+
+                <div class="detail-id-note">
+                    Created: <span id="schedDetailCreated">—</span> &middot; Linked via <code>packageId</code> &amp; <code>guideId</code>.
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-sched-modal-close="scheduleDetailModal">Close</button>
+                    <button type="button" class="btn btn-primary" id="schedDetailEditBtn">Edit Schedule</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete Schedule Confirmation Modal -->
+    <div class="modal-backdrop" id="scheduleDeleteModal" role="dialog" aria-modal="true" aria-labelledby="schedDeleteTitle" hidden>
+        <div class="modal-dialog modal-sm" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow">Confirm Action</span>
+                    <h2 class="modal-title" id="schedDeleteTitle">Delete Tour Schedule</h2>
+                </div>
+                <button type="button" class="icon-btn" data-sched-modal-close="scheduleDeleteModal" aria-label="Cancel deletion">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body delete-body">
+                <div class="delete-warning-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                        <line x1="12" y1="9" x2="12" y2="13"></line>
+                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                    </svg>
+                </div>
+                <p>
+                    Are you sure you want to permanently remove schedule
+                    <strong id="schedDeleteTargetName">SCH-0000</strong>?
+                </p>
+                <span class="delete-note">Linked packages and guides will NOT be deleted. If the guide has no other ongoing schedule, their availability returns to Available.</span>
+
+                <div class="modal-footer modal-footer-center">
+                    <button type="button" class="btn btn-secondary" data-sched-modal-close="scheduleDeleteModal">Cancel</button>
+                    <button type="button" class="btn btn-danger" id="schedConfirmDeleteBtn">Confirm Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Booking Add / Edit Modal (Milestone 6) -->
+    <div class="modal-backdrop" id="bookingFormModal" role="dialog" aria-modal="true" aria-labelledby="bkFormModalTitle" hidden>
+        <div class="modal-dialog modal-xl" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow" id="bkFormEyebrow">New Booking</span>
+                    <h2 class="modal-title" id="bkFormModalTitle">Create Tour Booking</h2>
+                </div>
+                <button type="button" class="icon-btn" data-bk-modal-close="bookingFormModal" aria-label="Close booking form">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <form id="bookingForm" class="modal-body" novalidate>
+                <input type="hidden" id="bkIdInput" name="id">
+
+                <div class="form-grid form-grid-3">
+                    <div class="form-group">
+                        <label for="bkCustomerInput" class="form-label">Tourist Full Name <span class="req" aria-hidden="true">*</span></label>
+                        <input type="text" id="bkCustomerInput" name="customerName" class="form-control" placeholder="e.g., Selam Tesfaye" required aria-describedby="bkCustomerError">
+                        <span class="field-error" id="bkCustomerError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="bkEmailInput" class="form-label">Email Address <span class="req" aria-hidden="true">*</span></label>
+                        <input type="email" id="bkEmailInput" name="email" class="form-control" placeholder="e.g., guest@example.com" required aria-describedby="bkEmailError">
+                        <span class="field-error" id="bkEmailError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="bkPhoneInput" class="form-label">Phone Number <span class="req" aria-hidden="true">*</span></label>
+                        <input type="tel" id="bkPhoneInput" name="phone" class="form-control" placeholder="e.g., +251 900 210 199" required aria-describedby="bkPhoneError">
+                        <span class="field-error" id="bkPhoneError" role="alert"></span>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="bkScheduleSelect" class="form-label">Select Tour Schedule <span class="req" aria-hidden="true">*</span></label>
+                    <select id="bkScheduleSelect" name="scheduleId" class="form-control" required aria-describedby="bkScheduleError">
+                        <option value="">Choose an eligible departure schedule...</option>
+                    </select>
+                    <span class="field-error" id="bkScheduleError" role="alert"></span>
+                </div>
+
+                <!-- Live Resolved Schedule Preview -->
+                <div class="sched-pkg-preview" id="bkSchedulePreview" hidden>
+                    <div class="sched-pkg-preview-row">
+                        <span class="sched-preview-label">Selected Departure Details (Live Referenced)</span>
+                        <strong id="bkPreviewPackage">—</strong>
+                        <div class="dest-ref-list" id="bkPreviewDestinations"></div>
+                    </div>
+                    <div class="sched-pkg-preview-meta">
+                        <span>Dates: <strong id="bkPreviewDates">—</strong></span>
+                        <span>Guide: <strong id="bkPreviewGuide">—</strong></span>
+                        <span>Unit Price: <strong id="bkPreviewUnitPrice">$0</strong></span>
+                        <span>Seats Available: <strong id="bkPreviewAvailable">0</strong></span>
+                    </div>
+                </div>
+
+                <div class="form-grid form-grid-3">
+                    <div class="form-group">
+                        <label for="bkParticipantsInput" class="form-label">Participants <span class="req" aria-hidden="true">*</span></label>
+                        <input type="number" id="bkParticipantsInput" name="participants" class="form-control" min="1" max="200" step="1" value="1" required aria-describedby="bkParticipantsError">
+                        <span class="field-error" id="bkParticipantsError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="bkDateInput" class="form-label">Booking Date <span class="req" aria-hidden="true">*</span></label>
+                        <input type="date" id="bkDateInput" name="bookingDate" class="form-control" required aria-describedby="bkDateError">
+                        <span class="field-error" id="bkDateError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="bkStatusSelect" class="form-label">Booking Status <span class="req" aria-hidden="true">*</span></label>
+                        <select id="bkStatusSelect" name="bookingStatus" class="form-control" required>
+                            <option value="Pending">Pending</option>
+                            <option value="Confirmed">Confirmed</option>
+                            <option value="Completed">Completed</option>
+                            <option value="Cancelled">Cancelled</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Prototype Payment Tracker -->
+                <div class="payment-box">
+                    <div class="payment-box-header">
+                        <span class="sched-preview-label">Payment Tracker (Prototype Only)</span>
+                        <span class="form-sublabel-inline">No real payment gateway connected</span>
+                    </div>
+
+                    <div class="form-grid form-grid-3">
+                        <div class="form-group">
+                            <label for="bkPaymentStatusSelect" class="form-label">Payment Status <span class="req" aria-hidden="true">*</span></label>
+                            <select id="bkPaymentStatusSelect" name="paymentStatus" class="form-control" required>
+                                <option value="Unpaid">Unpaid</option>
+                                <option value="Partially Paid">Partially Paid</option>
+                                <option value="Paid">Paid</option>
+                                <option value="Refunded">Refunded</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="bkAmountPaidInput" class="form-label">Amount Paid (USD) <span class="req" aria-hidden="true">*</span></label>
+                            <input type="number" id="bkAmountPaidInput" name="amountPaid" class="form-control" min="0" step="1" value="0" required aria-describedby="bkAmountPaidError">
+                            <span class="field-error" id="bkAmountPaidError" role="alert"></span>
+                        </div>
+
+                        <div class="form-group">
+                            <span class="form-label">Total / Balance</span>
+                            <div class="payment-summary-inline">
+                                <span id="bkSummaryTotal">Total: $0</span>
+                                <strong id="bkSummaryBalance">Balance: $0</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="bkNotesInput" class="form-label">Additional Notes <span class="optional-tag">(Optional)</span></label>
+                    <textarea id="bkNotesInput" name="notes" class="form-control form-textarea-sm" rows="2" maxlength="300" placeholder="Dietary notes, pickup requests, or invoice reference..."></textarea>
+                </div>
+
+                <div class="modal-notice">
+                    <strong>Automatic capacity sync:</strong> Stores <code>scheduleId</code> only in <code>g5-bookings-v1</code>. Pending, Confirmed, and Completed bookings consume seats; Cancelled bookings automatically release capacity back to the schedule.
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bk-modal-close="bookingFormModal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="bkSaveBtn">Save Booking</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Booking Detail Modal -->
+    <div class="modal-backdrop" id="bookingDetailModal" role="dialog" aria-modal="true" aria-labelledby="bkDetailRef" hidden>
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-header">
+                <div>
+                    <div class="detail-badges">
+                        <span class="ref-code" id="bkDetailRef">BK-0000</span>
+                        <span class="status-badge" id="bkDetailStatus">Confirmed</span>
+                        <span class="status-badge" id="bkDetailPaymentStatus">Paid</span>
+                    </div>
+                    <h2 class="modal-title" id="bkDetailCustomer">Tourist Name</h2>
+                    <span class="guide-detail-sub" id="bkDetailContact">—</span>
+                </div>
+                <button type="button" class="icon-btn" data-bk-modal-close="bookingDetailModal" aria-label="Close booking details">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="modal-body detail-body">
+                <div class="detail-stats-row detail-stats-row-4">
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Participants</span>
+                        <strong id="bkDetailParticipants">—</strong>
+                    </div>
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Total Amount</span>
+                        <strong id="bkDetailTotal">$0</strong>
+                    </div>
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Amount Paid</span>
+                        <strong id="bkDetailPaid">$0</strong>
+                    </div>
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Outstanding Balance</span>
+                        <strong id="bkDetailBalance">$0</strong>
+                    </div>
+                </div>
+
+                <div class="detail-text-block">
+                    <h3>Linked Tour Departure</h3>
+                    <div class="sched-guide-detail-card" id="bkDetailScheduleCard"></div>
+                </div>
+
+                <div class="detail-text-block">
+                    <h3>Booking Notes</h3>
+                    <p id="bkDetailNotes"></p>
+                </div>
+
+                <div class="detail-id-note">
+                    Booking Date: <span id="bkDetailDate">—</span> &middot; Unit Price: <span id="bkDetailUnitPrice">$0</span> &middot; Linked via <code>scheduleId</code>.
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="bkDetailCancelBookingBtn">Cancel Booking</button>
+                    <button type="button" class="btn btn-secondary" data-bk-modal-close="bookingDetailModal">Close</button>
+                    <button type="button" class="btn btn-primary" id="bkDetailEditBtn">Edit Booking</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cancel Booking Confirmation Modal -->
+    <div class="modal-backdrop" id="bookingCancelModal" role="dialog" aria-modal="true" aria-labelledby="bkCancelTitle" hidden>
+        <div class="modal-dialog modal-sm" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow">Confirm Cancellation</span>
+                    <h2 class="modal-title" id="bkCancelTitle">Cancel Booking</h2>
+                </div>
+                <button type="button" class="icon-btn" data-bk-modal-close="bookingCancelModal" aria-label="Close cancellation dialog">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body delete-body">
+                <p>
+                    Cancel booking <strong id="bkCancelTargetRef">BK-0000</strong> for
+                    <strong id="bkCancelTargetName">guest</strong>?
+                </p>
+                <span class="delete-note" id="bkCancelSeatNote">Its reserved seats will be released immediately back to the tour schedule.</span>
+                <div class="modal-footer modal-footer-center">
+                    <button type="button" class="btn btn-secondary" data-bk-modal-close="bookingCancelModal">Keep Booking</button>
+                    <button type="button" class="btn btn-danger" id="bkConfirmCancelBtn">Confirm Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete Booking Confirmation Modal -->
+    <div class="modal-backdrop" id="bookingDeleteModal" role="dialog" aria-modal="true" aria-labelledby="bkDeleteTitle" hidden>
+        <div class="modal-dialog modal-sm" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow">Confirm Action</span>
+                    <h2 class="modal-title" id="bkDeleteTitle">Delete Booking</h2>
+                </div>
+                <button type="button" class="icon-btn" data-bk-modal-close="bookingDeleteModal" aria-label="Cancel deletion">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body delete-body">
+                <div class="delete-warning-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                        <line x1="12" y1="9" x2="12" y2="13"></line>
+                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                    </svg>
+                </div>
+                <p>
+                    Permanently delete booking <strong id="bkDeleteTargetRef">BK-0000</strong>
+                    for <strong id="bkDeleteTargetName">guest</strong>?
+                </p>
+                <span class="delete-note">Reserved capacity will be released automatically. Only browser <code>localStorage</code> is updated.</span>
+
+                <div class="modal-footer modal-footer-center">
+                    <button type="button" class="btn btn-secondary" data-bk-modal-close="bookingDeleteModal">Cancel</button>
+                    <button type="button" class="btn btn-danger" id="bkConfirmDeleteBtn">Confirm Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Staff User Add / Edit Modal (Milestone 8) -->
+    <div class="modal-backdrop" id="userFormModal" role="dialog" aria-modal="true" aria-labelledby="usrFormModalTitle" hidden>
+        <div class="modal-dialog modal-sm modal-md-wide" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow" id="usrFormEyebrow">New Staff Account</span>
+                    <h2 class="modal-title" id="usrFormModalTitle">Add Staff User</h2>
+                </div>
+                <button type="button" class="icon-btn" data-usr-modal-close="userFormModal" aria-label="Close user form">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <form id="userForm" class="modal-body" novalidate>
+                <input type="hidden" id="usrIdInput" name="id">
+
+                <div class="form-group">
+                    <label for="usrNameInput" class="form-label">Full Name <span class="req" aria-hidden="true">*</span></label>
+                    <input type="text" id="usrNameInput" class="form-control" placeholder="e.g., Hana Girma" required>
+                    <span class="field-error" id="usrNameError" role="alert"></span>
+                </div>
+
+                <div class="form-group">
+                    <label for="usrEmailInput" class="form-label">Email Address <span class="req" aria-hidden="true">*</span></label>
+                    <input type="email" id="usrEmailInput" class="form-control" placeholder="e.g., hana@group5tours.example" required>
+                    <span class="field-error" id="usrEmailError" role="alert"></span>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="usrRoleSelect" class="form-label">Role <span class="req" aria-hidden="true">*</span></label>
+                        <select id="usrRoleSelect" class="form-control" required>
+                            <option value="Admin">Admin</option>
+                            <option value="Manager">Manager</option>
+                            <option value="Tour Guide">Tour Guide</option>
+                        </select>
+                        <span class="field-error" id="usrRoleError" role="alert"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="usrStatusSelect" class="form-label">Account Status <span class="req" aria-hidden="true">*</span></label>
+                        <select id="usrStatusSelect" class="form-control" required>
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group" id="usrGuideLinkGroup" hidden>
+                    <label for="usrGuideLinkSelect" class="form-label">Link Existing Guide Profile</label>
+                    <select id="usrGuideLinkSelect" class="form-control"></select>
+                    <span class="field-hint">Links this account to <code>guide.userId</code> without duplicating profile data.</span>
+                </div>
+
+                <div class="form-group">
+                    <label for="usrPassInput" class="form-label">Demo Passphrase <span class="optional-tag">(Optional)</span></label>
+                    <input type="password" id="usrPassInput" class="form-control" placeholder="Leave blank for default demo passphrase">
+                    <span class="field-hint" id="usrPassHint"></span>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-usr-modal-close="userFormModal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="usrSaveBtn">Create Account</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast Notification Stack -->
+    <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="false"></div>
+
+    <script src="assets/js/data.js"></script>
+    <script src="assets/js/auth.js"></script>
+    <script src="assets/js/destinations.js"></script>
+    <script src="assets/js/tour-packages.js"></script>
+    <script src="assets/js/tour-guides.js"></script>
+    <script src="assets/js/tour-schedules.js"></script>
+    <script src="assets/js/bookings.js"></script>
+    <script src="assets/js/users.js"></script>
+    <script src="assets/js/reports.js"></script>
+    <script src="assets/js/app.js"></script>
+</body>
+</html>

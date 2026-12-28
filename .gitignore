@@ -1,0 +1,38 @@
+# Local environment and secret configuration
+.env
+.env.*
+!.env.example
+*.local
+app/Config/local.php
+backend/config/local.php
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+*.bak
+*.cache
+tmp/
+cache/
+logs/
+backend/storage/logs/*
+!backend/storage/logs/.gitkeep
+
+# Operating system files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+desktop.ini
+
+# Editor and IDE files
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+
+# Test coverage and local artifacts
+coverage/
+*.phpunit.result.cache
