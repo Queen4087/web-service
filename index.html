@@ -507,11 +507,26 @@
 
                 <!-- Tour Guide Role Dashboard (Milestone 8) -->
                 <section class="view" id="guideDashboardView" aria-label="Tour Guide Dashboard" hidden>
-                    <!-- Populated dynamically by app.js for Tour Guide role -->
+                    <!-- Populated dynamically by assets/js/guide-portal.js for Tour Guide role -->
+                </section>
+
+                <!-- Tour Guide Assigned Packages View -->
+                <section class="view" id="guidePackagesView" aria-label="My Assigned Packages" hidden>
+                    <!-- Populated dynamically by assets/js/guide-portal.js -->
+                </section>
+
+                <!-- Tour Guide Assigned Tasks & Schedules View -->
+                <section class="view" id="guideTasksView" aria-label="My Tasks and Schedules" hidden>
+                    <!-- Populated dynamically by assets/js/guide-portal.js -->
                 </section>
 
                 <!-- RBAC Access Denied View (Milestone 8) -->
                 <section class="view" id="accessDeniedView" aria-live="polite" hidden>
+                    <!-- Populated dynamically by app.js -->
+                </section>
+
+                <!-- Account Settings View (Admin, Manager, and Tour Guide) -->
+                <section class="view" id="settingsView" aria-label="Account Settings" hidden>
                     <!-- Populated dynamically by app.js -->
                 </section>
 
@@ -788,10 +803,10 @@
 
                 <div class="form-group">
                     <label for="pkgShortDescInput" class="form-label">Short Description <span class="req" aria-hidden="true">*</span></label>
-                    <textarea id="pkgShortDescInput" name="shortDescription" class="form-control form-textarea-sm" rows="2" maxlength="160" placeholder="Brief summary shown on package cards..." required aria-describedby="pkgShortDescError"></textarea>
+                    <textarea id="pkgShortDescInput" name="shortDescription" class="form-control form-textarea-sm" rows="2" maxlength="500" placeholder="Brief summary shown on package cards..." required aria-describedby="pkgShortDescError"></textarea>
                     <div class="field-meta">
                         <span class="field-error" id="pkgShortDescError" role="alert"></span>
-                        <span class="char-count" id="pkgShortDescCount">0 / 160</span>
+                        <span class="char-count" id="pkgShortDescCount">0 / 500</span>
                     </div>
                 </div>
 
@@ -867,7 +882,7 @@
                 </div>
 
                 <div class="modal-notice">
-                    Demo prototype notice: Packages store <strong>destination IDs</strong> (linked live to Destinations) and persist in browser <code>localStorage</code> (<code>g5-tour-packages-v1</code>).
+                    Live database notice: Packages and linked <strong>destination IDs</strong> and itineraries are saved directly to MariaDB via <code>POST /api/v1/packages</code>.
                 </div>
 
                 <div class="modal-footer">
@@ -1699,12 +1714,85 @@
                     Booking Date: <span id="bkDetailDate">—</span> &middot; Unit Price: <span id="bkDetailUnitPrice">$0</span> &middot; Linked via <code>scheduleId</code>.
                 </div>
 
+                <div class="detail-text-block" id="bkDetailTicketBlock" hidden>
+                    <span class="detail-stat-label">Generated Booking Ticket</span>
+                    <p><strong id="bkDetailTicketNumber">—</strong> <span class="field-hint" id="bkDetailTicketIssued"></span></p>
+                </div>
+
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" id="bkDetailCancelBookingBtn">Cancel Booking</button>
                     <button type="button" class="btn btn-secondary" data-bk-modal-close="bookingDetailModal">Close</button>
+                    <button type="button" class="btn btn-primary" id="bkDetailConfirmPayBtn" hidden>Confirm Payment</button>
                     <button type="button" class="btn btn-primary" id="bkDetailEditBtn">Edit Booking</button>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- Booking Confirm Manual Payment Modal (Admin & Manager) -->
+    <div class="modal-backdrop" id="bookingConfirmPaymentModal" role="dialog" aria-modal="true" aria-labelledby="bkPayModalTitle" hidden>
+        <div class="modal-dialog modal-md" role="document">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow" id="bkPayEyebrow">Confirm Manual Payment</span>
+                    <h2 class="modal-title" id="bkPayModalTitle">Confirm Payment &amp; Issue Ticket</h2>
+                </div>
+                <button type="button" class="icon-btn" data-bk-modal-close="bookingConfirmPaymentModal" aria-label="Close payment confirmation">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <form id="bookingConfirmPaymentForm" class="modal-body" novalidate>
+                <div class="detail-stats-row">
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Customer</span>
+                        <strong id="bkPayCustomer">—</strong>
+                    </div>
+                    <div class="detail-stat-box">
+                        <span class="detail-stat-label">Outstanding Balance</span>
+                        <strong id="bkPayBalance">$0.00</strong>
+                    </div>
+                </div>
+
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label class="form-label" for="bkPayAmountInput">Amount Received ($) <span class="req">*</span></label>
+                        <input type="number" id="bkPayAmountInput" class="form-control" min="0.01" step="0.01" required>
+                        <span class="field-error" id="bkPayAmountError" role="alert"></span>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="bkPayMethodSelect">Payment Method <span class="req">*</span></label>
+                        <select id="bkPayMethodSelect" class="form-control" required>
+                            <option value="Mobile Money">Mobile Money / Telebirr</option>
+                            <option value="Bank Transfer">Bank Transfer</option>
+                            <option value="Cash">Cash</option>
+                            <option value="Card">Card</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="bkPayRefInput">Receipt / Transaction Reference <span class="opt">(Optional)</span></label>
+                    <input type="text" id="bkPayRefInput" class="form-control" maxlength="100" placeholder="Leave blank to auto-generate">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="bkPayNotesInput">Notes <span class="opt">(Optional)</span></label>
+                    <textarea id="bkPayNotesInput" class="form-control" rows="2" maxlength="500" placeholder="e.g., Confirmed manually by Admin after customer payment"></textarea>
+                </div>
+
+                <p class="field-hint">
+                    When the booking reaches <strong>Paid</strong>, its status automatically updates to <strong>Confirmed</strong> and a downloadable ticket is generated for the tourist.
+                </p>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bk-modal-close="bookingConfirmPaymentModal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="bkPaySubmitBtn">Confirm Payment &amp; Issue Ticket</button>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -1794,13 +1882,13 @@
 
                 <div class="form-group">
                     <label for="usrNameInput" class="form-label">Full Name <span class="req" aria-hidden="true">*</span></label>
-                    <input type="text" id="usrNameInput" class="form-control" placeholder="e.g., Hana Girma" required>
+                    <input type="text" id="usrNameInput" class="form-control" autocomplete="name" placeholder="e.g., Hana Girma" required>
                     <span class="field-error" id="usrNameError" role="alert"></span>
                 </div>
 
                 <div class="form-group">
                     <label for="usrEmailInput" class="form-label">Email Address <span class="req" aria-hidden="true">*</span></label>
-                    <input type="email" id="usrEmailInput" class="form-control" placeholder="e.g., hana@group5tours.example" required>
+                    <input type="email" id="usrEmailInput" class="form-control" autocomplete="username" placeholder="e.g., hana@group5tours.example" required>
                     <span class="field-error" id="usrEmailError" role="alert"></span>
                 </div>
 
@@ -1853,6 +1941,28 @@
         </div>
     </div>
 
+    <!-- Tour Guide Assignment / Package Detail Modal -->
+    <div class="modal-backdrop" id="guideAssignmentModal" role="dialog" aria-modal="true" aria-labelledby="guideAssignModalTitle" hidden>
+        <div class="modal-card modal-lg">
+            <div class="modal-header">
+                <div>
+                    <span class="eyebrow" id="guideAssignModalEyebrow">Assignment Details</span>
+                    <h2 id="guideAssignModalTitle">Details</h2>
+                </div>
+                <button type="button" class="icon-btn" id="guideAssignModalCloseBtn" aria-label="Close modal">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body" id="guideAssignModalBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="guideAssignModalDoneBtn">Close</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Reusable API Confirmation Modal -->
     <div class="modal-backdrop" id="g5ConfirmModal" role="dialog" aria-modal="true" aria-labelledby="g5ConfirmTitle" hidden>
         <div class="modal-card modal-sm">
@@ -1886,6 +1996,7 @@
     <script src="assets/js/payments.js"></script>
     <script src="assets/js/users.js"></script>
     <script src="assets/js/reports.js"></script>
+    <script src="assets/js/guide-portal.js"></script>
     <script src="assets/js/app.js"></script>
 </body>
 </html>

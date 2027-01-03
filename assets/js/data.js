@@ -62,7 +62,9 @@ window.TOUR_DATA = {
             group: 'Overview',
             items: [
                 { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
-                { id: 'guide-dashboard', label: 'My Assigned Tours', icon: 'compass' }
+                { id: 'guide-dashboard', label: 'My Assigned Tours', icon: 'compass' },
+                { id: 'guide-packages', label: 'My Packages', icon: 'packages' },
+                { id: 'guide-tasks', label: 'My Tasks', icon: 'schedules' }
             ]
         },
         {
@@ -1054,6 +1056,13 @@ window.TOUR_DATA = {
             description: 'Onboard a licensed regional guide',
             icon: 'guides',
             targetView: 'guides'
+        },
+        {
+            id: 'qa-assign-guide',
+            title: 'Assign Tour Guide',
+            description: 'Assign a guide to a package & departure',
+            icon: 'schedules',
+            targetView: 'schedules'
         },
         {
             id: 'qa-bookings',

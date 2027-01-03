@@ -51,6 +51,7 @@
         order: 'asc',
         viewMode: 'grid',
         loading: false,
+        uploadingImage: false,
         error: null,
         editingId: null,
         deletingId: null,
@@ -175,11 +176,11 @@
             `).join('');
         }
         if (dom.uploadHint) {
-            dom.uploadHint.textContent = 'Select a preset project image or enter a relative image path (e.g. assets/images/lalibela.jpg).';
+            dom.uploadHint.textContent = 'JPG, PNG, or WebP (max 5 MB).';
         }
         if (dom.imageFileInput) {
-            dom.imageFileInput.closest('.form-group')?.setAttribute('title', 'Upload disabled in API mode; choose a preset image.');
-            dom.imageFileInput.disabled = true;
+            dom.imageFileInput.closest('.form-group')?.removeAttribute('title');
+            dom.imageFileInput.disabled = false;
         }
     }
 
@@ -234,10 +235,76 @@
     }
 
     function clearFormErrors() {
-        ['destNameError', 'destCityError', 'destRegionError', 'destShortDescError', 'destFullDescError'].forEach((id) => {
+        ['destNameError', 'destCityError', 'destRegionError', 'destShortDescError', 'destFullDescError', 'destImageError'].forEach((id) => {
             const el = document.getElementById(id);
             if (el) el.textContent = '';
         });
+    }
+
+    function setImageError(message) {
+        const el = document.getElementById('destImageError');
+        if (el) el.textContent = message || '';
+    }
+
+    function setUploadHint(message) {
+        if (dom.uploadHint) dom.uploadHint.textContent = message;
+    }
+
+    async function handleImageFileChange(ev) {
+        const input = ev.target;
+        const file = input && input.files ? input.files[0] : null;
+        if (!file || !canManage()) return;
+
+        setImageError('');
+        const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+        const maxBytes = 5 * 1024 * 1024;
+
+        if (!allowedTypes.includes(file.type)) {
+            const msg = 'Only JPG, PNG, and WebP images are allowed.';
+            setImageError(msg);
+            notify('Invalid image format', msg);
+            input.value = '';
+            return;
+        }
+
+        if (file.size <= 0 || file.size > maxBytes) {
+            const msg = 'Image size must not exceed 5 MB.';
+            setImageError(msg);
+            notify('Image too large', msg);
+            input.value = '';
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('image', file);
+
+        state.uploadingImage = true;
+        if (dom.imageFileInput) dom.imageFileInput.disabled = true;
+        if (dom.saveBtn) dom.saveBtn.disabled = true;
+        setUploadHint('Uploading image...');
+
+        try {
+            const res = await api.post('/destinations/upload-image', formData);
+            const uploadedPath = res && res.data && res.data.image_path ? String(res.data.image_path) : '';
+            if (!uploadedPath) {
+                throw new Error('Server did not return an image path.');
+            }
+            setImagePreview(uploadedPath);
+            setUploadHint(`Uploaded: ${file.name}`);
+            notify('Image uploaded', 'Your destination image is ready to save.');
+        } catch (err) {
+            const msg = api.firstErrorMessage(err, 'Failed to upload image.');
+            setImageError(msg);
+            setUploadHint('JPG, PNG, or WebP (max 5 MB).');
+            notify('Upload failed', msg);
+        } finally {
+            state.uploadingImage = false;
+            if (dom.imageFileInput) {
+                dom.imageFileInput.disabled = false;
+                dom.imageFileInput.value = '';
+            }
+            if (dom.saveBtn) dom.saveBtn.disabled = false;
+        }
     }
 
     function setImagePreview(src) {
@@ -262,6 +329,8 @@
         dom.idInput.value = '';
         dom.statusInput.value = 'Active';
         setImagePreview(DEFAULT_IMAGE);
+        setUploadHint('JPG, PNG, or WebP (max 5 MB).');
+        if (dom.imageFileInput) dom.imageFileInput.value = '';
         if (dom.shortDescCount) dom.shortDescCount.textContent = '0 / 500';
         dom.formEyebrow.textContent = 'Destinations API';
         dom.formTitle.textContent = 'Add New Destination';
@@ -285,6 +354,8 @@
             dom.shortDescInput.value = rec.shortDescription;
             dom.fullDescInput.value = rec.fullDescription;
             setImagePreview(rec.image);
+            setUploadHint('JPG, PNG, or WebP (max 5 MB).');
+            if (dom.imageFileInput) dom.imageFileInput.value = '';
             if (dom.shortDescCount) dom.shortDescCount.textContent = `${rec.shortDescription.length} / 500`;
             dom.formEyebrow.textContent = `Edit ${rec.id}`;
             dom.formTitle.textContent = 'Edit Destination';
@@ -332,6 +403,10 @@
     async function handleFormSubmit(ev) {
         ev.preventDefault();
         if (!canManage()) return;
+        if (state.uploadingImage) {
+            notify('Please wait', 'Image upload is still in progress.');
+            return;
+        }
         clearFormErrors();
 
         const payload = {
@@ -362,7 +437,8 @@
                 city: 'destCityError',
                 region: 'destRegionError',
                 short_description: 'destShortDescError',
-                full_description: 'destFullDescError'
+                full_description: 'destFullDescError',
+                image_path: 'destImageError'
             });
             notify(err.status === 409 ? 'Duplicate conflict' : 'Validation error', api.firstErrorMessage(err));
         } finally {
@@ -619,8 +695,16 @@
         if (dom.presetThumbs) {
             dom.presetThumbs.addEventListener('click', (ev) => {
                 const btn = ev.target.closest('[data-dest-preset]');
-                if (btn) setImagePreview(btn.dataset.destPreset);
+                if (btn) {
+                    setImageError('');
+                    setImagePreview(btn.dataset.destPreset);
+                    setUploadHint('JPG, PNG, or WebP (max 5 MB).');
+                }
             });
+        }
+
+        if (dom.imageFileInput) {
+            dom.imageFileInput.addEventListener('change', handleImageFileChange);
         }
 
         if (dom.shortDescInput && dom.shortDescCount) {

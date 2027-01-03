@@ -254,7 +254,7 @@
         });
     }
 
-    async function openCreateModal() {
+    async function openCreateModal(prefill) {
         if (!canManage()) return;
         clearFormErrors();
         try {
@@ -263,17 +263,18 @@
             notify('Error', api.firstErrorMessage(err, 'Could not load packages and guides.'));
             return;
         }
+        const opts = prefill && typeof prefill === 'object' ? prefill : {};
         state.editingId = null;
         dom.form.reset();
         dom.idInput.value = '';
         dom.statusSelect.value = 'Upcoming';
         dom.bookedInput.value = '0';
         dom.bookedInput.disabled = true;
-        populateDropdowns('', '');
+        populateDropdowns(opts.packageId || '', opts.guideId || '');
         updatePackagePreview();
-        dom.formEyebrow.textContent = 'Tour Schedules API';
-        dom.formTitle.textContent = 'Create Tour Schedule';
-        dom.saveBtn.textContent = 'Create Schedule';
+        dom.formEyebrow.textContent = 'Tour Schedules & Guide Assignment';
+        dom.formTitle.textContent = 'Assign Tour Guide & Schedule';
+        dom.saveBtn.textContent = 'Assign & Create Schedule';
         openModal(dom.formModal);
     }
 

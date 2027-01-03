@@ -179,7 +179,7 @@ final class BookingController
 
         $sql = "SELECT b.id, b.schedule_id, b.customer_name, b.customer_email, b.customer_phone,
                        b.participants, b.booking_date, b.unit_price, b.total_amount,
-                       b.booking_status, b.payment_status, b.notes, b.created_at, b.updated_at,
+                       b.booking_status, b.payment_status, b.ticket_number, b.ticket_issued_at, b.notes, b.created_at, b.updated_at,
                        s.departure_date, s.return_date, s.max_participants AS schedule_max_participants,
                        s.booked_participants AS schedule_booked_participants, s.status AS schedule_status,
                        p.id AS package_id, p.name AS package_name, p.duration_days AS package_duration_days,
@@ -801,7 +801,7 @@ final class BookingController
         $stmt = $pdo->prepare(
             "SELECT b.id, b.schedule_id, b.customer_name, b.customer_email, b.customer_phone,
                     b.participants, b.booking_date, b.unit_price, b.total_amount,
-                    b.booking_status, b.payment_status, b.notes, b.created_at, b.updated_at,
+                    b.booking_status, b.payment_status, b.ticket_number, b.ticket_issued_at, b.notes, b.created_at, b.updated_at,
                     s.departure_date, s.return_date, s.max_participants AS schedule_max_participants,
                     s.booked_participants AS schedule_booked_participants, s.status AS schedule_status,
                     p.id AS package_id, p.name AS package_name, p.duration_days AS package_duration_days,
@@ -849,6 +849,8 @@ final class BookingController
             'total_amount' => $totalAmount,
             'booking_status' => (string) $row['booking_status'],
             'payment_status' => (string) $row['payment_status'],
+            'ticket_number' => $row['ticket_number'] !== null ? (string) $row['ticket_number'] : null,
+            'ticket_issued_at' => $row['ticket_issued_at'] !== null ? (string) $row['ticket_issued_at'] : null,
             'notes' => $row['notes'] !== null ? (string) $row['notes'] : null,
             'payment_summary' => [
                 'payments_count' => (int) ($row['payments_count'] ?? 0),

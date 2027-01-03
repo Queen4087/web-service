@@ -2134,3 +2134,426 @@ textarea.input-control {
 [data-theme="dark"] .form-global-err {
     color: #f97066;
 }
+
+/* ==========================================================================
+   ONLINE PAYMENT BY CODE & E-TICKET STYLES
+   ========================================================================== */
+.mono-inline {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing: 0.03em;
+}
+
+.confirm-ref-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 14px 0;
+}
+
+.confirm-ref-box.is-payment-code {
+    background: var(--gold-soft);
+    border-color: var(--gold);
+}
+
+.confirm-ref-box.is-payment-code strong {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--gold-dark);
+    letter-spacing: 0.06em;
+}
+
+.copy-code-btn {
+    margin-top: 6px;
+    padding: 4px 10px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+}
+
+.copy-code-btn:hover {
+    background: var(--surface-hover);
+}
+
+.pay-summary-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--bg-alt);
+    border: 1px solid var(--border);
+    margin-bottom: 14px;
+}
+
+.pay-label {
+    display: block;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-subtle);
+    font-weight: 600;
+}
+
+.pay-sub {
+    display: block;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+.pay-amount-col {
+    text-align: right;
+    flex-shrink: 0;
+}
+
+.pay-amount {
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+    color: var(--brand);
+}
+
+.pay-code-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--gold-soft);
+    border: 1px dashed var(--gold);
+    margin-bottom: 16px;
+}
+
+.pay-code-display {
+    display: block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 1.25rem;
+    letter-spacing: 0.08em;
+    color: var(--gold-dark);
+    margin-top: 2px;
+}
+
+.pay-code-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.payment-contacts-box {
+    margin: 14px 0;
+    text-align: left;
+}
+
+.payment-contacts-title {
+    display: block;
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+    color: var(--text-subtle);
+    margin-bottom: 8px;
+}
+
+.payment-contacts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.payment-contact-card {
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--gold-soft);
+    border: 1px dashed var(--gold);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.payment-contact-role {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--gold-dark);
+}
+
+.payment-contact-name {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.payment-contact-phone-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.payment-contact-phone {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--brand);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+@media (max-width: 560px) {
+    .payment-contacts-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Official Tour E-Ticket */
+.eticket-card {
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    overflow: hidden;
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+}
+
+.eticket-head {
+    background: linear-gradient(135deg, #123b31 0%, #0d2b24 100%);
+    color: #f6f3ec;
+    padding: 20px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    border-bottom: 3px solid var(--gold);
+}
+
+.eticket-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.eticket-kicker {
+    display: block;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #e4c68c;
+}
+
+.eticket-brand strong {
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    font-weight: 500;
+}
+
+.eticket-head-right {
+    text-align: right;
+}
+
+.eticket-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: rgba(116, 207, 168, 0.2);
+    border: 1px solid rgba(116, 207, 168, 0.45);
+    color: #8ce0bc;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+}
+
+.eticket-number {
+    display: block;
+    margin-top: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.96rem;
+    letter-spacing: 0.06em;
+    color: #ffffff;
+}
+
+.eticket-body {
+    padding: 22px 24px;
+}
+
+.eticket-title-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 18px;
+}
+
+.eticket-label {
+    display: block;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-subtle);
+    font-weight: 600;
+}
+
+.eticket-title-row h3 {
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+    margin: 2px 0 4px;
+    color: var(--text);
+}
+
+.eticket-dests {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--text-muted);
+}
+
+.eticket-pax {
+    text-align: center;
+    padding: 8px 16px;
+    border-radius: 12px;
+    background: var(--brand-soft);
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+}
+
+.eticket-pax strong {
+    display: block;
+    font-size: 1.4rem;
+    color: var(--brand);
+    line-height: 1.1;
+}
+
+.eticket-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px 16px;
+}
+
+.eticket-grid > div span {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--text-subtle);
+    margin-bottom: 2px;
+}
+
+.eticket-grid > div strong {
+    display: block;
+    font-size: 0.88rem;
+    color: var(--text);
+    word-break: break-word;
+}
+
+.eticket-divider {
+    margin: 18px 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-subtle);
+    font-weight: 700;
+}
+
+.eticket-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+}
+
+.eticket-tear {
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 2px dashed var(--border-strong);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.eticket-barcode-wrap {
+    color: var(--text);
+    flex: 1;
+    min-width: 180px;
+}
+
+.ticket-barcode {
+    width: 100%;
+    max-width: 300px;
+    height: 42px;
+    display: block;
+}
+
+.eticket-verify-code {
+    display: block;
+    margin-top: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+}
+
+.eticket-issued {
+    text-align: right;
+}
+
+.eticket-issued span {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--text-subtle);
+}
+
+.eticket-issued strong {
+    font-size: 0.85rem;
+    color: var(--text);
+}
+
+@media (max-width: 640px) {
+    .confirm-ref-grid {
+        grid-template-columns: 1fr;
+    }
+    .eticket-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .eticket-head-right,
+    .eticket-issued {
+        text-align: left;
+    }
+}
+
+@media print {
+    body * {
+        visibility: hidden;
+    }
+    #touristTicketModal,
+    #touristTicketModal * {
+        visibility: visible;
+    }
+    #touristTicketModal {
+        position: static !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+    }
+    #touristTicketModal .ticket-modal-dialog {
+        box-shadow: none !important;
+        max-width: 100% !important;
+        width: 100% !important;
+        border: none !important;
+    }
+    .ticket-modal-chrome {
+        display: none !important;
+    }
+    .eticket-card {
+        box-shadow: none !important;
+        border: 1px solid #222 !important;
+    }
+    .eticket-head {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+}

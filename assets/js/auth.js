@@ -48,6 +48,12 @@
         if (typeof api.clearCsrfToken === 'function') api.clearCsrfToken();
     }
 
+    function pingAuthSync() {
+        try {
+            localStorage.setItem('g5-auth-sync', String(Date.now()));
+        } catch (err) { /* ignore */ }
+    }
+
     async function loadPermissions() {
         const res = await api.get('/auth/permissions', null, { skipAuthRedirect: true });
         state.permissions = normalizePermissions(res && res.data);
@@ -102,6 +108,7 @@
             state.user = user;
             state.session = (res.data && res.data.session) || null;
             await loadPermissions();
+            pingAuthSync();
             return { ok: true, user: state.user, permissions: state.permissions };
         } catch (err) {
             clearInMemoryState();
@@ -120,7 +127,23 @@
             /* Always clear local memory state even if the network call fails */
         } finally {
             clearInMemoryState();
+            pingAuthSync();
         }
+    }
+
+    async function changePassword(input) {
+        const res = await api.post(
+            '/auth/change-password',
+            {
+                current_password: String((input && input.current_password) || ''),
+                new_password: String((input && input.new_password) || ''),
+                new_password_confirmation: String((input && input.new_password_confirmation) || '')
+            },
+            { skipAuthRedirect: true }
+        );
+        clearInMemoryState();
+        pingAuthSync();
+        return res;
     }
 
     function getCurrentUser() {
@@ -184,6 +207,7 @@
         bootstrap,
         login,
         logout,
+        changePassword,
         clearInMemoryState,
         getCurrentUser,
         getPermissions,

@@ -144,8 +144,14 @@
         };
 
         if (opts.body !== undefined && opts.body !== null) {
-            headers['Content-Type'] = 'application/json';
-            fetchOpts.body = JSON.stringify(opts.body);
+            if (typeof FormData !== 'undefined' && opts.body instanceof FormData) {
+                // Let the browser set multipart/form-data with its boundary.
+                delete headers['Content-Type'];
+                fetchOpts.body = opts.body;
+            } else {
+                headers['Content-Type'] = 'application/json';
+                fetchOpts.body = JSON.stringify(opts.body);
+            }
         }
 
         let response;

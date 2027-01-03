@@ -50,11 +50,17 @@ final class TouristBookingController
 
     private Database $database;
     private Validator $validator;
+    /** @var array<int, array{role: string, name: string, phone: string}> */
+    private array $paymentContacts;
 
-    public function __construct(Database $database, ?Validator $validator = null)
+    /**
+     * @param array<int, array<string, mixed>> $paymentContacts
+     */
+    public function __construct(Database $database, ?Validator $validator = null, array $paymentContacts = [])
     {
         $this->database = $database;
         $this->validator = $validator ?? new Validator();
+        $this->paymentContacts = $this->normalizePaymentContacts($paymentContacts);
     }
 
     /**
@@ -181,7 +187,8 @@ final class TouristBookingController
 
         $sql = "SELECT b.id, b.schedule_id, b.customer_name, b.customer_email, b.customer_phone,
                        b.participants, b.booking_date, b.unit_price, b.total_amount,
-                       b.booking_status, b.payment_status, b.notes, b.created_at, b.updated_at,
+                       b.booking_status, b.payment_status, b.ticket_number,
+                       b.ticket_issued_at, b.notes, b.created_at, b.updated_at,
                        s.departure_date, s.return_date, s.status AS schedule_status,
                        p.id AS package_id, p.name AS package_name, p.duration_days AS package_duration_days,
                        p.price AS package_price,
@@ -455,9 +462,54 @@ final class TouristBookingController
 
         $created = $this->findOwnedBookingById($pdo, $id, $touristId);
 
-        return Response::success('Booking created successfully.', [
+        return Response::success('Booking created successfully. Contact the Admin or Manager to complete manual payment and receive your downloadable ticket.', [
             'booking' => $created,
         ], 201);
+    }
+
+    /**
+     * GET /api/v1/tourist/bookings/{id}/ticket
+     * Returns the generated e-ticket for a paid, non-cancelled booking owned by the tourist.
+     */
+    public function ticket(Request $request): Response
+    {
+        $touristId = $this->getAuthenticatedTouristId($request);
+        if ($touristId === null) {
+            return Response::error('Tourist authentication required.', 401);
+        }
+
+        $id = trim((string) ($request->getRouteParam('id') ?? ''));
+        if ($id === '' || strlen($id) > 64) {
+            return Response::error('Invalid booking ID.', 400);
+        }
+
+        $pdo = $this->database->getConnection();
+        $existsStmt = $pdo->prepare(
+            'SELECT id, booking_status, payment_status, ticket_number
+             FROM bookings
+             WHERE id = :id AND tourist_id = :tourist_id
+             LIMIT 1'
+        );
+        $existsStmt->execute([':id' => $id, ':tourist_id' => $touristId]);
+        $row = $existsStmt->fetch();
+
+        if (!is_array($row)) {
+            return Response::error('Booking not found.', 404);
+        }
+
+        if ((string) $row['booking_status'] === 'Cancelled') {
+            return Response::error('Cancelled bookings do not have an active ticket.', 409);
+        }
+
+        if ($row['ticket_number'] === null || (string) $row['ticket_number'] === '') {
+            return Response::error('Ticket not yet generated. Once the Admin or Manager confirms your payment, your downloadable ticket will be ready.', 409);
+        }
+
+        $ticket = $this->buildTicketPayload($pdo, $id, $touristId);
+
+        return Response::success('Ticket retrieved successfully.', [
+            'ticket' => $ticket,
+        ]);
     }
 
     /**
@@ -617,7 +669,8 @@ final class TouristBookingController
         $stmt = $pdo->prepare(
             "SELECT b.id, b.schedule_id, b.customer_name, b.customer_email, b.customer_phone,
                     b.participants, b.booking_date, b.unit_price, b.total_amount,
-                    b.booking_status, b.payment_status, b.notes, b.created_at, b.updated_at,
+                    b.booking_status, b.payment_status, b.ticket_number,
+                    b.ticket_issued_at, b.notes, b.created_at, b.updated_at,
                     s.departure_date, s.return_date, s.status AS schedule_status,
                     p.id AS package_id, p.name AS package_name, p.duration_days AS package_duration_days,
                     p.price AS package_price,
@@ -665,6 +718,13 @@ final class TouristBookingController
             && $scheduleStatus === 'Upcoming'
             && $departureDate > $today;
 
+        $ticketNumber = $row['ticket_number'] !== null ? (string) $row['ticket_number'] : null;
+        $ticketIssuedAt = $row['ticket_issued_at'] !== null ? (string) $row['ticket_issued_at'] : null;
+        $hasTicket = $ticketNumber !== null && $ticketNumber !== '' && $bookingStatus !== 'Cancelled';
+        $needsManualPayment = !in_array($bookingStatus, ['Cancelled', 'Completed'], true)
+            && $outstandingBalance > 0
+            && (string) $row['payment_status'] !== 'Paid';
+
         return [
             'id' => (string) $row['id'],
             'schedule_id' => (string) $row['schedule_id'],
@@ -677,8 +737,12 @@ final class TouristBookingController
             'total_amount' => $totalAmount,
             'booking_status' => $bookingStatus,
             'payment_status' => (string) $row['payment_status'],
+            'ticket_number' => $ticketNumber,
+            'ticket_issued_at' => $ticketIssuedAt,
             'notes' => $row['notes'] !== null ? (string) $row['notes'] : null,
             'can_cancel' => $canCancel,
+            'has_ticket' => $hasTicket,
+            'payment_contacts' => $needsManualPayment ? $this->paymentContacts : [],
             'payment_summary' => [
                 'payments_count' => (int) ($row['payments_count'] ?? 0),
                 'total_paid' => $totalPaid,
@@ -779,5 +843,121 @@ final class TouristBookingController
         $sqlState = (string) $e->getCode();
         $driverCode = isset($e->errorInfo[1]) ? (int) $e->errorInfo[1] : 0;
         return $sqlState === '23000' && in_array($driverCode, [1451, 1452], true);
+    }
+
+    /**
+     * Filters configured manual-payment contacts strictly to Admin and Manager.
+     *
+     * @param array<int, array<string, mixed>> $contacts
+     * @return array<int, array{role: string, name: string, phone: string}>
+     */
+    private function normalizePaymentContacts(array $contacts): array
+    {
+        $normalized = [];
+        foreach ($contacts as $contact) {
+            if (!is_array($contact)) {
+                continue;
+            }
+            $role = trim((string) ($contact['role'] ?? ''));
+            if (!in_array($role, ['Admin', 'Manager'], true)) {
+                continue;
+            }
+            $phone = trim((string) ($contact['phone'] ?? ''));
+            if ($phone === '') {
+                continue;
+            }
+            $normalized[] = [
+                'role' => $role,
+                'name' => trim((string) ($contact['name'] ?? $role)),
+                'phone' => $phone,
+            ];
+        }
+        return $normalized;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function buildTicketPayload(PDO $pdo, string $bookingId, string $touristId): ?array
+    {
+        $stmt = $pdo->prepare(
+            "SELECT b.id, b.schedule_id, b.customer_name, b.customer_email, b.customer_phone,
+                    b.participants, b.booking_date, b.unit_price, b.total_amount,
+                    b.booking_status, b.payment_status,
+                    b.ticket_number, b.ticket_issued_at, b.notes,
+                    s.departure_date, s.return_date, s.status AS schedule_status,
+                    p.id AS package_id, p.name AS package_name, p.duration_days AS package_duration_days,
+                    g.full_name AS guide_name
+             FROM bookings b
+             INNER JOIN tour_schedules s ON s.id = b.schedule_id
+             INNER JOIN tour_packages p ON p.id = s.package_id
+             LEFT JOIN tour_guides g ON g.id = s.guide_id
+             WHERE b.id = :id AND b.tourist_id = :tourist_id
+             LIMIT 1"
+        );
+        $stmt->execute([':id' => $bookingId, ':tourist_id' => $touristId]);
+        $row = $stmt->fetch();
+
+        if (!is_array($row) || $row['ticket_number'] === null || (string) $row['ticket_number'] === '') {
+            return null;
+        }
+
+        $destStmt = $pdo->prepare(
+            'SELECT d.name
+             FROM package_destinations pd
+             INNER JOIN destinations d ON d.id = pd.destination_id
+             WHERE pd.package_id = :package_id
+             ORDER BY pd.stop_order ASC, d.name ASC'
+        );
+        $destStmt->execute([':package_id' => (string) $row['package_id']]);
+        $destinations = array_values(array_map('strval', $destStmt->fetchAll(PDO::FETCH_COLUMN)));
+
+        $payStmt = $pdo->prepare(
+            "SELECT transaction_reference, amount, payment_method, payment_status, paid_at
+             FROM booking_payments
+             WHERE booking_id = :booking_id AND payment_type = 'Payment' AND payment_status = 'Completed'
+             ORDER BY paid_at DESC, id DESC
+             LIMIT 1"
+        );
+        $payStmt->execute([':booking_id' => $bookingId]);
+        $paymentRow = $payStmt->fetch();
+
+        $ticketNumber = (string) $row['ticket_number'];
+        $verificationCode = strtoupper(substr(hash('sha256', $ticketNumber . '|' . $bookingId), 0, 12));
+
+        return [
+            'ticket_number' => $ticketNumber,
+            'issued_at' => $row['ticket_issued_at'] !== null ? (string) $row['ticket_issued_at'] : null,
+            'verification_code' => $verificationCode,
+            'booking_id' => (string) $row['id'],
+            'booking_status' => (string) $row['booking_status'],
+            'payment_status' => (string) $row['payment_status'],
+            'booking_date' => (string) $row['booking_date'],
+            'participants' => (int) $row['participants'],
+            'unit_price' => round((float) $row['unit_price'], 2),
+            'total_amount' => round((float) $row['total_amount'], 2),
+            'notes' => $row['notes'] !== null ? (string) $row['notes'] : null,
+            'traveler' => [
+                'full_name' => (string) $row['customer_name'],
+                'email' => (string) $row['customer_email'],
+                'phone' => (string) $row['customer_phone'],
+            ],
+            'tour' => [
+                'package_id' => (string) $row['package_id'],
+                'package_name' => (string) $row['package_name'],
+                'duration_days' => (int) $row['package_duration_days'],
+                'destinations' => $destinations,
+                'guide_name' => $row['guide_name'] !== null ? (string) $row['guide_name'] : 'Assigned before departure',
+                'departure_date' => (string) $row['departure_date'],
+                'return_date' => (string) $row['return_date'],
+                'schedule_status' => (string) $row['schedule_status'],
+            ],
+            'payment' => is_array($paymentRow) ? [
+                'transaction_reference' => (string) $paymentRow['transaction_reference'],
+                'payment_method' => (string) $paymentRow['payment_method'],
+                'amount' => round((float) $paymentRow['amount'], 2),
+                'paid_at' => (string) $paymentRow['paid_at'],
+            ] : null,
+        ];
     }
 }

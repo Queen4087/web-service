@@ -603,7 +603,7 @@
                 <div class="form-global-err" id="resGlobalError" role="alert" hidden></div>
 
                 <div class="proto-note">
-                    <strong>Server-verified reservation:</strong> Your profile details are snapshotted automatically from your signed-in account. The server computes the authoritative price and creates a <em>Pending / Unpaid</em> booking.
+                    <strong>Server-verified reservation:</strong> Your profile details are snapshotted automatically from your signed-in account. After booking, you will receive the <strong>Admin and Manager contact numbers</strong> to complete manual payment and receive your downloadable ticket.
                 </div>
 
                 <div class="modal-footer">
@@ -618,14 +618,15 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
                 </div>
                 <h3>Reservation Submitted!</h3>
-                <p class="confirm-lead">Save your booking reference and email below to view your reservation anytime under <strong>My Bookings</strong>.</p>
+                <p class="confirm-lead">To confirm your booking and unlock your downloadable tour ticket, please contact our <strong>Admin</strong> or <strong>Manager</strong> below to arrange manual payment.</p>
                 <div class="confirm-ref-box">
                     <span>Booking Reference</span>
-                    <strong id="confRef">BK-2026-1010</strong>
+                    <strong id="confRef">BK-2027-1001</strong>
                 </div>
                 <div class="confirm-details" id="confDetails"></div>
+                <div class="payment-contacts-box" id="confContactsBox"></div>
                 <div class="proto-note">
-                    <strong>Payment note:</strong> No online payment was charged. Status is <strong>Pending</strong> and Payment Status is <strong>Unpaid</strong>.
+                    <strong>Next step:</strong> Share your booking reference with the Admin or Manager when paying. Once they confirm your payment in their dashboard, your booking becomes <strong>Confirmed</strong> and your <strong>downloadable ticket</strong> appears under <strong>My Tour Bookings</strong>.
                 </div>
                 <div class="modal-footer confirm-actions">
                     <button type="button" class="btn btn-secondary" id="confViewLookupBtn">View My Bookings</button>
@@ -672,18 +673,18 @@
                 <form id="touristRegisterForm" novalidate hidden>
                     <div class="form-group">
                         <label for="tRegName">Full Name <span class="req">*</span></label>
-                        <input type="text" id="tRegName" class="input-control" placeholder="e.g., Hana Alemu" required>
+                        <input type="text" id="tRegName" class="input-control" autocomplete="name" placeholder="e.g., Hana Alemu" required>
                         <span class="field-err" id="tRegErr-full_name"></span>
                     </div>
                     <div class="form-row">
                         <div class="form-group">
                             <label for="tRegEmail">Email Address <span class="req">*</span></label>
-                            <input type="email" id="tRegEmail" class="input-control" placeholder="you@example.com" required>
+                            <input type="email" id="tRegEmail" class="input-control" autocomplete="username" placeholder="you@example.com" required>
                             <span class="field-err" id="tRegErr-email"></span>
                         </div>
                         <div class="form-group">
                             <label for="tRegPhone">Phone <span class="opt">(Optional)</span></label>
-                            <input type="tel" id="tRegPhone" class="input-control" placeholder="+251 911 223 344">
+                            <input type="tel" id="tRegPhone" class="input-control" autocomplete="tel" placeholder="+251 911 223 344">
                             <span class="field-err" id="tRegErr-phone"></span>
                         </div>
                     </div>
@@ -730,15 +731,15 @@
                 <form id="touristProfileForm" novalidate>
                     <div class="form-group">
                         <label for="tProfName">Full Name <span class="req">*</span></label>
-                        <input type="text" id="tProfName" class="input-control" required>
+                        <input type="text" id="tProfName" class="input-control" autocomplete="name" required>
                     </div>
                     <div class="form-group">
                         <label for="tProfEmail">Email Address <span class="req">*</span></label>
-                        <input type="email" id="tProfEmail" class="input-control" required>
+                        <input type="email" id="tProfEmail" class="input-control" autocomplete="email" required>
                     </div>
                     <div class="form-group">
                         <label for="tProfPhone">Phone <span class="opt">(Optional)</span></label>
-                        <input type="tel" id="tProfPhone" class="input-control">
+                        <input type="tel" id="tProfPhone" class="input-control" autocomplete="tel">
                     </div>
                     <div class="form-global-err" id="tProfError" role="alert" hidden></div>
                     <div class="modal-footer">
@@ -748,6 +749,7 @@
                 </form>
 
                 <form id="touristPasswordForm" novalidate hidden>
+                    <input type="text" id="tPassUsername" name="username" autocomplete="username" hidden aria-hidden="true" tabindex="-1">
                     <div class="form-group">
                         <label for="tCurPass">Current Password <span class="req">*</span></label>
                         <input type="password" id="tCurPass" class="input-control" autocomplete="current-password" required>
@@ -784,6 +786,29 @@
                 </button>
             </div>
             <div class="modal-body" id="tbdBody"></div>
+        </div>
+    </div>
+
+    <!-- Tourist E-Ticket Modal -->
+    <div class="modal-backdrop ticket-modal-backdrop" id="touristTicketModal" role="dialog" aria-modal="true" aria-labelledby="tktModalTitle" hidden>
+        <div class="modal-dialog modal-lg ticket-modal-dialog" role="document">
+            <div class="modal-header ticket-modal-chrome">
+                <div>
+                    <span class="eyebrow">Confirmed &amp; Paid</span>
+                    <h2 id="tktModalTitle">Your Tour E-Ticket</h2>
+                </div>
+                <button type="button" class="icon-btn" data-close-modal="touristTicketModal" aria-label="Close ticket">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="touristTicketContainer"></div>
+                <div class="modal-footer ticket-modal-chrome">
+                    <button type="button" class="btn btn-secondary" data-close-modal="touristTicketModal">Close</button>
+                    <button type="button" class="btn btn-gold" id="tktDownloadBtn">Download Ticket</button>
+                    <button type="button" class="btn btn-primary" id="tktPrintBtn">Print / Save PDF</button>
+                </div>
+            </div>
         </div>
     </div>
 

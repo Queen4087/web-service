@@ -660,10 +660,69 @@ final class PaymentController
             $newStatus = 'Partially Paid';
         }
 
+        if ($newStatus === 'Paid') {
+            $curStmt = $pdo->prepare('SELECT booking_status, ticket_number, ticket_issued_at FROM bookings WHERE id = :id LIMIT 1');
+            $curStmt->execute([':id' => $bookingId]);
+            $curRow = $curStmt->fetch();
+
+            $shouldConfirm = is_array($curRow) && (string) $curRow['booking_status'] === 'Pending';
+            $hasTicket = is_array($curRow) && $curRow['ticket_number'] !== null && (string) $curRow['ticket_number'] !== '';
+
+            if (!$hasTicket && is_array($curRow) && (string) $curRow['booking_status'] !== 'Cancelled') {
+                $ticketNumber = $this->generateUniqueTicketNumber($pdo);
+                $ticketIssuedAt = date('Y-m-d H:i:s');
+                $stmt = $pdo->prepare(
+                    "UPDATE bookings
+                     SET payment_status = :status,
+                         booking_status = CASE WHEN booking_status = 'Pending' THEN 'Confirmed' ELSE booking_status END,
+                         ticket_number = :ticket_number,
+                         ticket_issued_at = :ticket_issued_at
+                     WHERE id = :id"
+                );
+                $stmt->execute([
+                    ':status' => $newStatus,
+                    ':ticket_number' => $ticketNumber,
+                    ':ticket_issued_at' => $ticketIssuedAt,
+                    ':id' => $bookingId,
+                ]);
+                return $newStatus;
+            }
+
+            if ($shouldConfirm) {
+                $stmt = $pdo->prepare(
+                    "UPDATE bookings SET payment_status = :status, booking_status = 'Confirmed' WHERE id = :id"
+                );
+                $stmt->execute([':status' => $newStatus, ':id' => $bookingId]);
+                return $newStatus;
+            }
+        }
+
         $stmt = $pdo->prepare('UPDATE bookings SET payment_status = :status WHERE id = :id');
         $stmt->execute([':status' => $newStatus, ':id' => $bookingId]);
 
         return $newStatus;
+    }
+
+    private function generateUniqueTicketNumber(PDO $pdo): string
+    {
+        $year = date('Y');
+        $alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+        $maxIdx = strlen($alphabet) - 1;
+        $checkStmt = $pdo->prepare('SELECT 1 FROM bookings WHERE ticket_number = :num LIMIT 1');
+
+        for ($attempt = 0; $attempt < 15; $attempt++) {
+            $suffix = '';
+            for ($i = 0; $i < 6; $i++) {
+                $suffix .= $alphabet[random_int(0, $maxIdx)];
+            }
+            $candidate = sprintf('TKT-%s-%s', $year, $suffix);
+            $checkStmt->execute([':num' => $candidate]);
+            if ($checkStmt->fetchColumn() === false) {
+                return $candidate;
+            }
+        }
+
+        return sprintf('TKT-%s-%s', $year, strtoupper(bin2hex(random_bytes(4))));
     }
 
     /**
@@ -672,7 +731,7 @@ final class PaymentController
     private function fetchBookingFinancialSummary(PDO $pdo, string $bookingId): array
     {
         $bkStmt = $pdo->prepare(
-            'SELECT id, total_amount, booking_status, payment_status FROM bookings WHERE id = :id LIMIT 1'
+            'SELECT id, total_amount, booking_status, payment_status, ticket_number, ticket_issued_at FROM bookings WHERE id = :id LIMIT 1'
         );
         $bkStmt->execute([':id' => $bookingId]);
         $booking = $bkStmt->fetch();
@@ -688,6 +747,8 @@ final class PaymentController
             'booking_total_amount' => $this->centsToFloat($totalCents),
             'booking_status' => $bookingStatus,
             'booking_payment_status' => is_array($booking) ? (string) $booking['payment_status'] : '',
+            'ticket_number' => is_array($booking) && $booking['ticket_number'] !== null ? (string) $booking['ticket_number'] : null,
+            'ticket_issued_at' => is_array($booking) && $booking['ticket_issued_at'] !== null ? (string) $booking['ticket_issued_at'] : null,
             'payments_count' => $ledger['payments_count'],
             'total_paid' => $this->centsToFloat($ledger['total_paid_cents']),
             'total_refunded' => $this->centsToFloat($ledger['total_refunded_cents']),

@@ -318,6 +318,155 @@ final class TourScheduleController
     }
 
     /**
+     * GET /api/v1/guide/packages
+     * Read-only list of unique tour packages assigned to the authenticated Tour Guide,
+     * including destinations, day-by-day itinerary, and the guide's own departures.
+     */
+    public function assignedPackages(Request $request): Response
+    {
+        $user = $request->getUser();
+        if (!is_array($user)) {
+            return Response::error('Authentication required.', 401);
+        }
+
+        $role = (string) ($user['role'] ?? '');
+        if (!Permissions::hasPermission($role, 'view_assigned_schedules')) {
+            return Response::error('Forbidden: insufficient permissions for this action.', 403);
+        }
+
+        $authGuideId = isset($user['guide_id']) && is_string($user['guide_id']) && $user['guide_id'] !== ''
+            ? $user['guide_id']
+            : null;
+
+        if ($authGuideId === null) {
+            return Response::success('Assigned packages retrieved successfully.', [
+                'items' => [],
+            ]);
+        }
+
+        $pdo = $this->database->getConnection();
+
+        $schedStmt = $pdo->prepare(
+            "SELECT s.id, s.package_id, s.departure_date, s.return_date,
+                    s.max_participants, s.booked_participants, s.status, s.notes,
+                    (SELECT COALESCE(SUM(CASE WHEN b2.booking_status <> 'Cancelled' THEN b2.participants ELSE 0 END), 0)
+                     FROM bookings b2 WHERE b2.schedule_id = s.id) AS calc_booked_participants
+             FROM tour_schedules s
+             WHERE s.guide_id = :guide_id
+             ORDER BY s.departure_date ASC, s.id ASC"
+        );
+        $schedStmt->execute([':guide_id' => $authGuideId]);
+        $schedRows = $schedStmt->fetchAll();
+
+        if ($schedRows === []) {
+            return Response::success('Assigned packages retrieved successfully.', [
+                'items' => [],
+            ]);
+        }
+
+        $schedulesByPkg = [];
+        $pkgIds = [];
+        foreach ($schedRows as $sr) {
+            $pid = (string) $sr['package_id'];
+            if (!isset($schedulesByPkg[$pid])) {
+                $schedulesByPkg[$pid] = [];
+                $pkgIds[] = $pid;
+            }
+            $maxP = (int) $sr['max_participants'];
+            $bookedP = (int) ($sr['calc_booked_participants'] ?? $sr['booked_participants'] ?? 0);
+            $schedulesByPkg[$pid][] = [
+                'id' => (string) $sr['id'],
+                'departure_date' => (string) $sr['departure_date'],
+                'return_date' => (string) $sr['return_date'],
+                'max_participants' => $maxP,
+                'booked_participants' => $bookedP,
+                'available_spaces' => max(0, $maxP - $bookedP),
+                'status' => (string) $sr['status'],
+                'notes' => $sr['notes'] !== null ? (string) $sr['notes'] : null,
+            ];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($pkgIds), '?'));
+
+        $pkgStmt = $pdo->prepare(
+            "SELECT id, name, short_description, full_description, cover_image,
+                    duration_days, max_participants, status
+             FROM tour_packages
+             WHERE id IN ({$placeholders})
+             ORDER BY name ASC"
+        );
+        $pkgStmt->execute($pkgIds);
+        $pkgRows = $pkgStmt->fetchAll();
+
+        $destStmt = $pdo->prepare(
+            "SELECT pd.package_id, pd.stop_order, d.id, d.name, d.city, d.region, d.image_path
+             FROM package_destinations pd
+             INNER JOIN destinations d ON d.id = pd.destination_id
+             WHERE pd.package_id IN ({$placeholders})
+             ORDER BY pd.package_id ASC, pd.stop_order ASC, d.name ASC"
+        );
+        $destStmt->execute($pkgIds);
+        $destByPkg = [];
+        foreach ($destStmt->fetchAll() as $dr) {
+            $destByPkg[(string) $dr['package_id']][] = [
+                'id' => (string) $dr['id'],
+                'name' => (string) $dr['name'],
+                'city' => (string) $dr['city'],
+                'region' => (string) $dr['region'],
+                'image_path' => (string) $dr['image_path'],
+                'stop_order' => (int) $dr['stop_order'],
+            ];
+        }
+
+        $itinStmt = $pdo->prepare(
+            "SELECT pi.package_id, pi.day_number, pi.title, pi.description,
+                    pi.destination_id, d.name AS destination_name
+             FROM package_itineraries pi
+             LEFT JOIN destinations d ON d.id = pi.destination_id
+             WHERE pi.package_id IN ({$placeholders})
+             ORDER BY pi.package_id ASC, pi.day_number ASC, pi.id ASC"
+        );
+        $itinStmt->execute($pkgIds);
+        $itinByPkg = [];
+        foreach ($itinStmt->fetchAll() as $ir) {
+            $itinByPkg[(string) $ir['package_id']][] = [
+                'day_number' => (int) $ir['day_number'],
+                'title' => (string) $ir['title'],
+                'description' => (string) $ir['description'],
+                'destination_id' => $ir['destination_id'] !== null ? (string) $ir['destination_id'] : null,
+                'destination_name' => $ir['destination_name'] !== null ? (string) $ir['destination_name'] : null,
+            ];
+        }
+
+        $items = array_map(static function (array $pkg) use ($destByPkg, $itinByPkg, $schedulesByPkg): array {
+            $pid = (string) $pkg['id'];
+            $assignedSchedules = $schedulesByPkg[$pid] ?? [];
+            $destinations = $destByPkg[$pid] ?? [];
+            $itinerary = $itinByPkg[$pid] ?? [];
+            return [
+                'id' => $pid,
+                'name' => (string) $pkg['name'],
+                'short_description' => (string) $pkg['short_description'],
+                'full_description' => (string) $pkg['full_description'],
+                'cover_image' => (string) $pkg['cover_image'],
+                'duration_days' => (int) $pkg['duration_days'],
+                'max_participants' => (int) $pkg['max_participants'],
+                'status' => (string) $pkg['status'],
+                'destinations' => $destinations,
+                'destination_count' => count($destinations),
+                'itinerary' => $itinerary,
+                'itinerary_count' => count($itinerary),
+                'assigned_schedules' => $assignedSchedules,
+                'departure_count' => count($assignedSchedules),
+            ];
+        }, $pkgRows);
+
+        return Response::success('Assigned packages retrieved successfully.', [
+            'items' => $items,
+        ]);
+    }
+
+    /**
      * POST /api/v1/schedules
      * Admin & Manager only (enforced by RoleMiddleware).
      */

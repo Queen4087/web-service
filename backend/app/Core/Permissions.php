@@ -61,6 +61,7 @@ final class Permissions
                 'bookings',
                 'participants',
                 'reports',
+                'settings',
             ],
             'actions' => [
                 'manage_destinations',
@@ -76,6 +77,9 @@ final class Permissions
             'default_view' => 'guide-dashboard',
             'views' => [
                 'guide-dashboard',
+                'guide-packages',
+                'guide-tasks',
+                'settings',
             ],
             'actions' => [
                 'view_assigned_schedules',
