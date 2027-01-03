@@ -68,7 +68,8 @@ return static function (
     $touristAuthService = new TouristAuthService($database, $touristSession, null, $rateLimiter);
     $authController = new AuthController($authService);
     $touristAuthController = new TouristAuthController($touristAuthService);
-    $touristBookingController = new TouristBookingController($database);
+    $paymentContacts = is_array($config['payment_contacts'] ?? null) ? $config['payment_contacts'] : [];
+    $touristBookingController = new TouristBookingController($database, null, $paymentContacts);
     $publicCatalogController = new PublicCatalogController($database);
     $reportService = new ReportService($database);
     $reportController = new ReportController($reportService);
@@ -135,6 +136,7 @@ return static function (
         $api->get('/auth/csrf', [$authController, 'csrf']);
         $api->post('/auth/login', $staffCsrf->protect([$authController, 'login']));
         $api->post('/auth/logout', $staffCsrf->protect([$authController, 'logout']));
+        $api->post('/auth/change-password', $staffCsrf->protect($authMiddleware->protect([$authController, 'changePassword'])));
         $api->get('/auth/me', $authMiddleware->protect([$authController, 'me']));
         $api->get('/auth/permissions', $authMiddleware->protect([$authController, 'permissions']));
 
@@ -166,6 +168,7 @@ return static function (
 
         // Destinations Management CRUD (Admin & Manager via manage_destinations permission)
         $api->get('/destinations', $authMiddleware->protect($manageDestinations->protect([$destinationController, 'index'])));
+        $api->post('/destinations/upload-image', $staffCsrf->protect($authMiddleware->protect($manageDestinations->protect([$destinationController, 'uploadImage']))));
         $api->get('/destinations/{id}', $authMiddleware->protect($manageDestinations->protect([$destinationController, 'show'])));
         $api->post('/destinations', $staffCsrf->protect($authMiddleware->protect($manageDestinations->protect([$destinationController, 'store']))));
         $api->put('/destinations/{id}', $staffCsrf->protect($authMiddleware->protect($manageDestinations->protect([$destinationController, 'update']))));
@@ -188,6 +191,7 @@ return static function (
         // Tour Scheduling CRUD (Admin & Manager full; Tour Guide read-only own schedules)
         $api->get('/schedules', $authMiddleware->protect([$scheduleController, 'index']));
         $api->get('/schedules/{id}', $authMiddleware->protect([$scheduleController, 'show']));
+        $api->get('/guide/packages', $authMiddleware->protect($guideOnly->protect([$scheduleController, 'assignedPackages'])));
         $api->post('/schedules', $staffCsrf->protect($authMiddleware->protect($manageSchedules->protect([$scheduleController, 'store']))));
         $api->put('/schedules/{id}', $staffCsrf->protect($authMiddleware->protect($manageSchedules->protect([$scheduleController, 'update']))));
         $api->delete('/schedules/{id}', $staffCsrf->protect($authMiddleware->protect($manageSchedules->protect([$scheduleController, 'destroy']))));
@@ -234,6 +238,7 @@ return static function (
         $api->get('/tourist/bookings', $touristAuthMiddleware->protect([$touristBookingController, 'index']));
         $api->post('/tourist/bookings', $touristCsrf->protect($touristAuthMiddleware->protect([$touristBookingController, 'store'])));
         $api->get('/tourist/bookings/{id}', $touristAuthMiddleware->protect([$touristBookingController, 'show']));
+        $api->get('/tourist/bookings/{id}/ticket', $touristAuthMiddleware->protect([$touristBookingController, 'ticket']));
         $api->post('/tourist/bookings/{id}/cancel', $touristCsrf->protect($touristAuthMiddleware->protect([$touristBookingController, 'cancel'])));
     });
 };

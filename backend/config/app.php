@@ -125,6 +125,19 @@ $config = [
         'max_attempts_per_ip' => max(1, (int) $env('LOGIN_RATE_LIMIT_IP_MAX', '20')),
     ],
     'trusted_proxies' => $trustedProxies,
+    // Admin & Manager contact numbers shown to tourists for manual payment confirmation.
+    'payment_contacts' => [
+        [
+            'role' => 'Admin',
+            'name' => $env('PAYMENT_ADMIN_NAME', 'Admin Office'),
+            'phone' => $env('PAYMENT_ADMIN_PHONE', '+251 900 100 001'),
+        ],
+        [
+            'role' => 'Manager',
+            'name' => $env('PAYMENT_MANAGER_NAME', 'Tour Manager'),
+            'phone' => $env('PAYMENT_MANAGER_PHONE', '+251 900 100 002'),
+        ],
+    ],
     'session' => [
         'name' => $env('SESSION_NAME', 'G5_TOUR_SESSID'),
         'lifetime' => (int) $env('SESSION_LIFETIME', '28800'),

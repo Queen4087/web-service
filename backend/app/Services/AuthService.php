@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Core\Database;
 use App\Core\Permissions;
 use App\Core\SessionManager;
+use App\Core\Validator;
 
 /**
  * Handles server-side authentication against the `users` table using PDO prepared
@@ -19,14 +20,20 @@ final class AuthService
     private Database $database;
     private SessionManager $session;
     private ?RateLimiter $rateLimiter;
+    private Validator $validator;
     private bool $lastLookupExpired = false;
     private bool $lastLookupRevoked = false;
 
-    public function __construct(Database $database, SessionManager $session, ?RateLimiter $rateLimiter = null)
-    {
+    public function __construct(
+        Database $database,
+        SessionManager $session,
+        ?RateLimiter $rateLimiter = null,
+        ?Validator $validator = null
+    ) {
         $this->database = $database;
         $this->session = $session;
         $this->rateLimiter = $rateLimiter;
+        $this->validator = $validator ?? new Validator();
     }
 
     /**
@@ -229,6 +236,131 @@ final class AuthService
         $this->session->destroy();
         $this->lastLookupExpired = false;
         $this->lastLookupRevoked = false;
+    }
+
+    /**
+     * Allows an authenticated staff user (Admin, Manager, or Tour Guide) to
+     * change their own password. Increments `session_version` to revoke all
+     * active sessions across devices and destroys the current session.
+     *
+     * @param array<string, mixed> $body
+     * @return array{ok: bool, status: int, message: string, errors?: array<string, array<int, string>>}
+     */
+    public function changePassword(string $userId, array $body): array
+    {
+        $input = [
+            'current_password' => $body['current_password'] ?? null,
+            'new_password' => $body['new_password'] ?? null,
+            'new_password_confirmation' => $body['new_password_confirmation'] ?? null,
+        ];
+
+        $this->validator->validate($input, [
+            'current_password' => 'required|string|maxLength:255',
+            'new_password' => 'required|string|minLength:8|maxLength:255',
+            'new_password_confirmation' => 'required|string',
+        ]);
+        $errors = $this->validator->errors();
+
+        if (
+            !isset($errors['new_password'])
+            && is_string($input['new_password'])
+            && !$this->isStrongPassword($input['new_password'])
+        ) {
+            $errors['new_password'][] = 'New password must be at least 8 characters and contain both a letter and a number.';
+        }
+
+        if (
+            !isset($errors['new_password'])
+            && !isset($errors['current_password'])
+            && is_string($input['new_password'])
+            && is_string($input['current_password'])
+            && $input['new_password'] === $input['current_password']
+        ) {
+            $errors['new_password'][] = 'New password must be different from your current password.';
+        }
+
+        if (
+            !isset($errors['new_password_confirmation'])
+            && $input['new_password_confirmation'] !== $input['new_password']
+        ) {
+            $errors['new_password_confirmation'][] = 'New password confirmation does not match.';
+        }
+
+        if ($errors !== []) {
+            return [
+                'ok' => false,
+                'status' => 422,
+                'message' => 'Validation failed.',
+                'errors' => $errors,
+            ];
+        }
+
+        $pdo = $this->database->getConnection();
+        $pdo->beginTransaction();
+
+        try {
+            $stmt = $pdo->prepare(
+                'SELECT id, password_hash, status FROM users WHERE id = :id FOR UPDATE'
+            );
+            $stmt->execute([':id' => $userId]);
+            $row = $stmt->fetch();
+
+            if (!is_array($row) || ($row['status'] ?? '') !== 'Active') {
+                $pdo->rollBack();
+                return [
+                    'ok' => false,
+                    'status' => 401,
+                    'message' => 'Authentication required.',
+                ];
+            }
+
+            if (!password_verify((string) $input['current_password'], (string) ($row['password_hash'] ?? ''))) {
+                $pdo->rollBack();
+                return [
+                    'ok' => false,
+                    'status' => 401,
+                    'message' => 'Current password is incorrect.',
+                    'errors' => [
+                        'current_password' => ['Current password is incorrect.'],
+                    ],
+                ];
+            }
+
+            $newHash = password_hash((string) $input['new_password'], PASSWORD_BCRYPT, ['cost' => 10]);
+
+            $upd = $pdo->prepare(
+                'UPDATE users
+                 SET password_hash = :password_hash,
+                     session_version = session_version + 1
+                 WHERE id = :id'
+            );
+            $upd->execute([
+                ':password_hash' => $newHash,
+                ':id' => $userId,
+            ]);
+
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        $this->logout();
+
+        return [
+            'ok' => true,
+            'status' => 200,
+            'message' => 'Password changed successfully. All active sessions have been revoked; please sign in again.',
+        ];
+    }
+
+    private function isStrongPassword(string $password): bool
+    {
+        return strlen($password) >= 8
+            && preg_match('/[A-Za-z]/', $password) === 1
+            && preg_match('/\d/', $password) === 1;
     }
 
     public function getSessionManager(): SessionManager

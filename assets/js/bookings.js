@@ -25,6 +25,7 @@
         loading: false,
         error: null,
         editingId: null,
+        confirmingPayBooking: null,
         cancellingId: null,
         deletingId: null,
         searchTimer: null,
@@ -72,8 +73,23 @@
         detailDate: document.getElementById('bkDetailDate'),
         detailScheduleCard: document.getElementById('bkDetailScheduleCard'),
         detailNotes: document.getElementById('bkDetailNotes'),
+        detailTicketBlock: document.getElementById('bkDetailTicketBlock'),
+        detailTicketNumber: document.getElementById('bkDetailTicketNumber'),
+        detailTicketIssued: document.getElementById('bkDetailTicketIssued'),
+        detailConfirmPayBtn: document.getElementById('bkDetailConfirmPayBtn'),
         detailEditBtn: document.getElementById('bkDetailEditBtn'),
         detailCancelBookingBtn: document.getElementById('bkDetailCancelBookingBtn'),
+        confirmPayModal: document.getElementById('bookingConfirmPaymentModal'),
+        confirmPayForm: document.getElementById('bookingConfirmPaymentForm'),
+        payEyebrow: document.getElementById('bkPayEyebrow'),
+        payCustomer: document.getElementById('bkPayCustomer'),
+        payBalance: document.getElementById('bkPayBalance'),
+        payAmountInput: document.getElementById('bkPayAmountInput'),
+        payMethodSelect: document.getElementById('bkPayMethodSelect'),
+        payRefInput: document.getElementById('bkPayRefInput'),
+        payNotesInput: document.getElementById('bkPayNotesInput'),
+        payAmountError: document.getElementById('bkPayAmountError'),
+        paySubmitBtn: document.getElementById('bkPaySubmitBtn'),
         cancelModal: document.getElementById('bookingCancelModal'),
         cancelTargetRef: document.getElementById('bkCancelTargetRef'),
         cancelTargetName: document.getElementById('bkCancelTargetName'),
@@ -127,6 +143,8 @@
             totalAmount: Number(row.total_amount || 0),
             bookingStatus: String(row.booking_status || 'Pending'),
             paymentStatus: String(row.payment_status || 'Unpaid'),
+            ticketNumber: row.ticket_number ? String(row.ticket_number) : '',
+            ticketIssuedAt: row.ticket_issued_at ? String(row.ticket_issued_at) : '',
             notes: row.notes || '',
             paymentsCount: Number(ps.payments_count || 0),
             totalPaid: Number(ps.total_paid || 0),
@@ -326,6 +344,76 @@
         }
     }
 
+    function canConfirmPayment() {
+        return window.AuthModule ? window.AuthModule.hasPermission('view_financials') : false;
+    }
+
+    function openConfirmPayModal(id) {
+        if (!canConfirmPayment()) return;
+        const rec = state.records.find((r) => r.id === id) || state.allRecords.find((r) => r.id === id);
+        if (!rec || rec.bookingStatus === 'Cancelled' || rec.outstandingBalance <= 0) return;
+        state.confirmingPayBooking = rec;
+        if (dom.payEyebrow) dom.payEyebrow.textContent = `Booking ${rec.id}`;
+        if (dom.payCustomer) dom.payCustomer.textContent = rec.customerName;
+        if (dom.payBalance) dom.payBalance.textContent = fmtMoney(rec.outstandingBalance);
+        if (dom.payAmountInput) dom.payAmountInput.value = rec.outstandingBalance.toFixed(2);
+        if (dom.payMethodSelect) dom.payMethodSelect.value = 'Mobile Money';
+        if (dom.payRefInput) dom.payRefInput.value = '';
+        if (dom.payNotesInput) dom.payNotesInput.value = '';
+        if (dom.payAmountError) dom.payAmountError.textContent = '';
+        closeModal(dom.detailModal);
+        openModal(dom.confirmPayModal);
+        if (dom.payAmountInput) dom.payAmountInput.focus();
+    }
+
+    async function handleConfirmPaySubmit(ev) {
+        ev.preventDefault();
+        const rec = state.confirmingPayBooking;
+        if (!rec || !canConfirmPayment()) return;
+        if (dom.payAmountError) dom.payAmountError.textContent = '';
+
+        const amountVal = Number(dom.payAmountInput.value);
+        if (!Number.isFinite(amountVal) || amountVal <= 0) {
+            if (dom.payAmountError) dom.payAmountError.textContent = 'Enter a valid payment amount greater than 0.';
+            return;
+        }
+
+        const payload = {
+            booking_id: rec.id,
+            amount: amountVal.toFixed(2),
+            payment_type: 'Payment',
+            payment_method: dom.payMethodSelect.value,
+            payment_status: 'Completed',
+            notes: dom.payNotesInput.value.trim() || 'Confirmed manually by staff'
+        };
+        const ref = dom.payRefInput.value.trim();
+        if (ref) payload.transaction_reference = ref;
+
+        api.setButtonLoading(dom.paySubmitBtn, true, 'Confirming...');
+        try {
+            const res = await api.post('/payments', payload);
+            const summary = (res && res.data && res.data.payment && res.data.payment.booking_financial_summary) || {};
+            const ticketMsg = summary.ticket_number
+                ? ` Booking confirmed & ticket ${summary.ticket_number} issued!`
+                : ' Payment recorded.';
+            notify('Payment confirmed', `${rec.id}:${ticketMsg}`);
+            state.confirmingPayBooking = null;
+            closeModal(dom.confirmPayModal);
+            await fetchAllLookup();
+            await loadList({ silent: true });
+            if (window.PaymentsModule && typeof window.PaymentsModule.refresh === 'function') {
+                window.PaymentsModule.refresh().catch(() => {});
+            }
+            if (window.TourSchedulesModule) window.TourSchedulesModule.refresh().catch(() => {});
+        } catch (err) {
+            const msg = api.firstErrorMessage(err, 'Could not confirm payment.');
+            if (dom.payAmountError) dom.payAmountError.textContent = msg;
+            notify('Payment failed', msg);
+        } finally {
+            api.setButtonLoading(dom.paySubmitBtn, false);
+        }
+    }
+
     async function openDetailModal(id) {
         try {
             const res = await api.get(`/bookings/${encodeURIComponent(id)}`);
@@ -348,6 +436,19 @@
                 `;
             }
             if (dom.detailNotes) dom.detailNotes.textContent = rec.notes || 'No notes recorded.';
+            if (dom.detailTicketBlock) {
+                if (rec.ticketNumber) {
+                    dom.detailTicketBlock.hidden = false;
+                    if (dom.detailTicketNumber) dom.detailTicketNumber.textContent = rec.ticketNumber;
+                    if (dom.detailTicketIssued) dom.detailTicketIssued.textContent = rec.ticketIssuedAt ? `· Issued ${rec.ticketIssuedAt}` : '';
+                } else {
+                    dom.detailTicketBlock.hidden = true;
+                }
+            }
+            if (dom.detailConfirmPayBtn) {
+                dom.detailConfirmPayBtn.dataset.bkId = rec.id;
+                dom.detailConfirmPayBtn.hidden = !canConfirmPayment() || rec.bookingStatus === 'Cancelled' || rec.outstandingBalance <= 0;
+            }
             if (dom.detailEditBtn) {
                 dom.detailEditBtn.dataset.bkId = rec.id;
                 dom.detailEditBtn.hidden = !canManage();
@@ -518,10 +619,11 @@
                                         <td>${rec.participants}</td>
                                         <td><strong>${fmtMoney(rec.totalAmount)}</strong><span class="table-sub">Paid ${fmtMoney(rec.netCollected)}</span></td>
                                         <td><span class="status-badge status-${esc(rec.bookingStatus.toLowerCase())}">${esc(rec.bookingStatus)}</span></td>
-                                        <td><span class="status-badge">${esc(rec.paymentStatus)}</span></td>
+                                        <td><span class="status-badge">${esc(rec.paymentStatus)}</span>${rec.ticketNumber ? `<span class="table-sub">${esc(rec.ticketNumber)}</span>` : ''}</td>
                                         <td class="text-right">
                                             <div class="row-actions">
                                                 <button type="button" class="icon-action-btn" data-bk-action="view" data-bk-id="${esc(rec.id)}" title="View">${iconSvg('eye')}</button>
+                                                ${canConfirmPayment() && rec.bookingStatus !== 'Cancelled' && rec.outstandingBalance > 0 ? `<button type="button" class="btn btn-primary btn-sm" data-bk-action="confirm-pay" data-bk-id="${esc(rec.id)}" title="Confirm manual payment & issue ticket">Confirm Pay</button>` : ''}
                                                 ${canManage() ? `
                                                     <button type="button" class="icon-action-btn" data-bk-action="edit" data-bk-id="${esc(rec.id)}" title="Edit">${iconSvg('edit')}</button>
                                                     ${rec.bookingStatus !== 'Cancelled' ? `<button type="button" class="icon-action-btn" data-bk-action="cancel" data-bk-id="${esc(rec.id)}" title="Cancel booking">${iconSvg('ban')}</button>` : ''}
@@ -601,6 +703,7 @@
             const id = btn.dataset.bkId;
             if (action === 'create') openCreateModal();
             else if (action === 'view' && id) openDetailModal(id);
+            else if (action === 'confirm-pay' && id) openConfirmPayModal(id);
             else if (action === 'edit' && id) openEditModal(id);
             else if (action === 'cancel' && id) openCancelModal(id);
             else if (action === 'delete' && id) openDeleteModal(id);
@@ -630,6 +733,12 @@
         });
         if (dom.scheduleSelect) dom.scheduleSelect.addEventListener('change', updateSchedulePreview);
         if (dom.participantsInput) dom.participantsInput.addEventListener('input', updateSchedulePreview);
+        if (dom.detailConfirmPayBtn) {
+            dom.detailConfirmPayBtn.addEventListener('click', () => {
+                const id = dom.detailConfirmPayBtn.dataset.bkId;
+                if (id) openConfirmPayModal(id);
+            });
+        }
         if (dom.detailEditBtn) {
             dom.detailEditBtn.addEventListener('click', () => {
                 const id = dom.detailEditBtn.dataset.bkId;
@@ -645,6 +754,7 @@
             });
         }
         if (dom.form) dom.form.addEventListener('submit', handleFormSubmit);
+        if (dom.confirmPayForm) dom.confirmPayForm.addEventListener('submit', handleConfirmPaySubmit);
         if (dom.confirmCancelBtn) dom.confirmCancelBtn.addEventListener('click', handleCancelConfirm);
         if (dom.confirmDeleteBtn) dom.confirmDeleteBtn.addEventListener('click', handleDeleteConfirm);
     }

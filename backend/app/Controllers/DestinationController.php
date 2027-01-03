@@ -23,6 +23,13 @@ final class DestinationController
     private const MAX_PER_PAGE = 100;
 
     private const VALID_STATUSES = ['Active', 'Inactive'];
+    private const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
+    /** @var array<string, string> Allowed server-detected MIME types mapped to safe extensions */
+    private const ALLOWED_IMAGE_MIMES = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+    ];
 
     /** @var array<string, string> Explicit whitelist of sortable columns */
     private const SORT_COLUMNS = [
@@ -280,6 +287,134 @@ final class DestinationController
 
         return Response::success('Destination created successfully.', [
             'destination' => $created,
+        ], 201);
+    }
+
+    /**
+     * POST /api/v1/destinations/upload-image
+     * Validates and stores an uploaded destination image (JPG, PNG, or WebP, max 5 MB)
+     * under assets/images/uploads/ and returns its project-root-relative image_path.
+     */
+    public function uploadImage(Request $request): Response
+    {
+        $contentLength = (int) ($request->getHeader('content-length') ?? '0');
+        if (!isset($_FILES['image']) || !is_array($_FILES['image'])) {
+            if ($contentLength > 0 && $_FILES === []) {
+                return Response::error(
+                    'The uploaded file exceeds the server post size limit.',
+                    413,
+                    ['errors' => ['image' => ['The uploaded file is too large.']]]
+                );
+            }
+
+            return Response::error(
+                'No image file was uploaded.',
+                422,
+                ['errors' => ['image' => ['Please select a JPG, PNG, or WebP image to upload.']]]
+            );
+        }
+
+        $file = $_FILES['image'];
+        $errorCode = isset($file['error']) ? (int) $file['error'] : UPLOAD_ERR_NO_FILE;
+        if ($errorCode !== UPLOAD_ERR_OK) {
+            $status = in_array($errorCode, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) ? 413 : 422;
+            $message = match ($errorCode) {
+                UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'The uploaded image exceeds the maximum allowed size (5 MB).',
+                UPLOAD_ERR_PARTIAL => 'The image upload was interrupted. Please try again.',
+                UPLOAD_ERR_NO_FILE => 'Please select a JPG, PNG, or WebP image to upload.',
+                default => 'Failed to upload image file.',
+            };
+
+            return Response::error($message, $status, ['errors' => ['image' => [$message]]]);
+        }
+
+        $tmpPath = isset($file['tmp_name']) ? (string) $file['tmp_name'] : '';
+        if ($tmpPath === '' || !is_uploaded_file($tmpPath)) {
+            return Response::error(
+                'Invalid uploaded file.',
+                422,
+                ['errors' => ['image' => ['The uploaded file could not be verified.']]]
+            );
+        }
+
+        $actualSize = @filesize($tmpPath);
+        if ($actualSize === false || $actualSize <= 0) {
+            return Response::error(
+                'The uploaded image file is empty.',
+                422,
+                ['errors' => ['image' => ['The uploaded image file is empty.']]]
+            );
+        }
+
+        if ($actualSize > self::MAX_IMAGE_BYTES) {
+            return Response::error(
+                'Image size must not exceed 5 MB.',
+                413,
+                ['errors' => ['image' => ['Image size must not exceed 5 MB.']]]
+            );
+        }
+
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $detectedMime = $finfo->file($tmpPath);
+        if (!is_string($detectedMime) || !array_key_exists($detectedMime, self::ALLOWED_IMAGE_MIMES)) {
+            return Response::error(
+                'Unsupported image format. Only JPG, PNG, and WebP images are allowed.',
+                422,
+                ['errors' => ['image' => ['Only JPG, PNG, and WebP images are allowed.']]]
+            );
+        }
+
+        $imageInfo = @getimagesize($tmpPath);
+        if (
+            !is_array($imageInfo)
+            || ($imageInfo[0] ?? 0) < 1
+            || ($imageInfo[1] ?? 0) < 1
+            || !isset($imageInfo['mime'])
+            || !array_key_exists((string) $imageInfo['mime'], self::ALLOWED_IMAGE_MIMES)
+        ) {
+            return Response::error(
+                'The uploaded file is not a valid image.',
+                422,
+                ['errors' => ['image' => ['The uploaded file is not a valid image.']]]
+            );
+        }
+
+        $extension = self::ALLOWED_IMAGE_MIMES[$detectedMime];
+        $projectRoot = dirname(__DIR__, 3);
+        $uploadDir = $projectRoot
+            . DIRECTORY_SEPARATOR . 'assets'
+            . DIRECTORY_SEPARATOR . 'images'
+            . DIRECTORY_SEPARATOR . 'uploads';
+
+        if (!is_dir($uploadDir) && !@mkdir($uploadDir, 0755, true) && !is_dir($uploadDir)) {
+            return Response::error('Unable to prepare image upload directory.', 500);
+        }
+
+        $htaccessPath = $uploadDir . DIRECTORY_SEPARATOR . '.htaccess';
+        if (!is_file($htaccessPath)) {
+            $htaccessContent = "Options -Indexes -ExecCGI\n\n"
+                . "<IfModule mod_authz_core.c>\n"
+                . "    Require all denied\n"
+                . "    <FilesMatch \"\\.(jpg|jpeg|png|webp)$\">\n"
+                . "        Require all granted\n"
+                . "    </FilesMatch>\n"
+                . "</IfModule>\n";
+            @file_put_contents($htaccessPath, $htaccessContent);
+        }
+
+        $filename = 'dest-' . bin2hex(random_bytes(8)) . '.' . $extension;
+        $targetPath = $uploadDir . DIRECTORY_SEPARATOR . $filename;
+
+        if (!@move_uploaded_file($tmpPath, $targetPath)) {
+            return Response::error('Failed to save uploaded image.', 500);
+        }
+
+        @chmod($targetPath, 0644);
+
+        return Response::success('Destination image uploaded successfully.', [
+            'image_path' => 'assets/images/uploads/' . $filename,
+            'mime_type' => $detectedMime,
+            'size' => $actualSize,
         ], 201);
     }
 

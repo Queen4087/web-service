@@ -587,6 +587,7 @@
                                             <div class="row-actions">
                                                 <button type="button" class="icon-action-btn" data-pkg-action="view" data-pkg-id="${esc(rec.id)}" title="View">${iconSvg('eye')}</button>
                                                 ${canManage() ? `
+                                                    <button type="button" class="icon-action-btn" data-pkg-action="assign" data-pkg-id="${esc(rec.id)}" title="Assign Tour Guide">${iconSvg('guides')}</button>
                                                     <button type="button" class="icon-action-btn" data-pkg-action="edit" data-pkg-id="${esc(rec.id)}" title="Edit">${iconSvg('edit')}</button>
                                                     <button type="button" class="icon-action-btn danger" data-pkg-action="delete" data-pkg-id="${esc(rec.id)}" title="Delete">${iconSvg('trash')}</button>
                                                 ` : ''}
@@ -617,6 +618,7 @@
                                 <div class="dest-mgmt-actions">
                                     <button type="button" class="btn btn-secondary btn-sm" data-pkg-action="view" data-pkg-id="${esc(rec.id)}">View</button>
                                     ${canManage() ? `
+                                        <button type="button" class="btn btn-primary btn-sm" data-pkg-action="assign" data-pkg-id="${esc(rec.id)}">Assign Guide</button>
                                         <button type="button" class="btn btn-secondary btn-sm" data-pkg-action="edit" data-pkg-id="${esc(rec.id)}">Edit</button>
                                         <button type="button" class="btn btn-danger btn-sm" data-pkg-action="delete" data-pkg-id="${esc(rec.id)}">Delete</button>
                                     ` : ''}
@@ -699,6 +701,9 @@
             const action = btn.dataset.pkgAction;
             const id = btn.dataset.pkgId;
             if (action === 'create') openCreateModal();
+            else if (action === 'assign' && id && window.TourSchedulesModule) {
+                window.TourSchedulesModule.openCreateModal({ packageId: id });
+            }
             else if (action === 'view' && id) openDetailModal(id);
             else if (action === 'edit' && id) openEditModal(id);
             else if (action === 'delete' && id) openDeleteModal(id);

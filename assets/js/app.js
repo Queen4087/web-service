@@ -74,7 +74,10 @@
         usersView: document.getElementById('usersView'),
         reportsView: document.getElementById('reportsView'),
         guideDashboardView: document.getElementById('guideDashboardView'),
+        guidePackagesView: document.getElementById('guidePackagesView'),
+        guideTasksView: document.getElementById('guideTasksView'),
         accessDeniedView: document.getElementById('accessDeniedView'),
+        settingsView: document.getElementById('settingsView'),
         dashboardScheduleStrip: document.getElementById('dashboardScheduleStrip'),
         dashboardBookingStrip: document.getElementById('dashboardBookingStrip'),
         dashboardStaffStrip: document.getElementById('dashboardStaffStrip'),
@@ -274,7 +277,10 @@
             dom.usersView,
             dom.reportsView,
             dom.guideDashboardView,
+            dom.guidePackagesView,
+            dom.guideTasksView,
             dom.accessDeniedView,
+            dom.settingsView,
             dom.placeholderView
         ].forEach((el) => {
             if (el) el.hidden = true;
@@ -406,7 +412,19 @@
         } else if (requested === 'guide-dashboard') {
             dom.guideDashboardView.hidden = false;
             dom.breadcrumbCurrent.textContent = 'My Assigned Tours';
-            renderGuideDashboard(user);
+            if (window.GuidePortalModule) {
+                window.GuidePortalModule.renderDashboard();
+            } else {
+                renderGuideDashboard(user);
+            }
+        } else if (requested === 'guide-packages') {
+            if (dom.guidePackagesView) dom.guidePackagesView.hidden = false;
+            dom.breadcrumbCurrent.textContent = 'My Packages';
+            if (window.GuidePortalModule) window.GuidePortalModule.renderPackages();
+        } else if (requested === 'guide-tasks') {
+            if (dom.guideTasksView) dom.guideTasksView.hidden = false;
+            dom.breadcrumbCurrent.textContent = 'My Tasks';
+            if (window.GuidePortalModule) window.GuidePortalModule.renderTasks();
         } else if (requested === 'destinations' && window.DestinationsModule) {
             dom.destinationsView.hidden = false;
             dom.breadcrumbCurrent.textContent = 'Destinations';
@@ -439,6 +457,10 @@
             dom.reportsView.hidden = false;
             dom.breadcrumbCurrent.textContent = 'Reports & Analytics';
             window.ReportsModule.render();
+        } else if (requested === 'settings' && dom.settingsView) {
+            dom.settingsView.hidden = false;
+            dom.breadcrumbCurrent.textContent = 'Settings';
+            renderSettingsView(user);
         } else if (data.placeholders[requested]) {
             const page = data.placeholders[requested];
             dom.placeholderView.hidden = false;
@@ -450,6 +472,171 @@
         }
 
         window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderSettingsView(user) {
+        if (!dom.settingsView || !user) return;
+        const auth = window.AuthModule;
+        const api = window.ApiClient;
+        const roleLabel = auth ? auth.getRoleConfig(user.role).label : user.role;
+
+        dom.settingsView.innerHTML = `
+            <header class="page-header-card">
+                <div class="page-header-copy">
+                    <span class="eyebrow">Account &amp; Security &middot; <span class="api-status-chip is-live">Live MySQL API</span></span>
+                    <h1 class="welcome-title page-title">Settings</h1>
+                    <p class="welcome-subtitle">Review your account details and update your password securely.</p>
+                </div>
+            </header>
+
+            <div class="settings-grid">
+                <section class="panel settings-card" aria-labelledby="settingsProfileTitle">
+                    <div class="panel-header">
+                        <div>
+                            <h2 class="panel-title" id="settingsProfileTitle">Account Profile</h2>
+                            <p class="panel-subtitle">Your active staff account information.</p>
+                        </div>
+                        <span class="status-badge status-confirmed">${escapeHtml(user.status || 'Active')}</span>
+                    </div>
+                    <div class="settings-profile-head">
+                        <span class="avatar avatar-lg">${escapeHtml(auth ? auth.getInitials(user.fullName) : 'U')}</span>
+                        <div>
+                            <strong>${escapeHtml(user.fullName)}</strong>
+                            <span>${escapeHtml(user.email)}</span>
+                        </div>
+                    </div>
+                    <dl class="settings-meta-list">
+                        <div><dt>Role</dt><dd>${escapeHtml(roleLabel)}</dd></div>
+                        <div><dt>Account ID</dt><dd><code>${escapeHtml(user.id)}</code></dd></div>
+                        ${user.guideId ? `<div><dt>Linked Guide Profile</dt><dd><code>${escapeHtml(user.guideId)}</code></dd></div>` : ''}
+                    </dl>
+                    <p class="settings-note">
+                        Name, email address, role, and account status are managed by an Administrator under User Management.
+                    </p>
+                </section>
+
+                <section class="panel settings-card" aria-labelledby="settingsPasswordTitle">
+                    <div class="panel-header">
+                        <div>
+                            <h2 class="panel-title" id="settingsPasswordTitle">Change Password</h2>
+                            <p class="panel-subtitle">Replace your initial or temporary password with your own.</p>
+                        </div>
+                    </div>
+                    <form id="staffChangePasswordForm" class="settings-form" novalidate>
+                        <input type="text" name="username" value="${escapeHtml(user.email)}" autocomplete="username" hidden aria-hidden="true" tabindex="-1">
+
+                        <div class="form-group">
+                            <label class="form-label" for="staffCurrentPassword">Current Password <span class="req">*</span></label>
+                            <input type="password" id="staffCurrentPassword" class="form-control" autocomplete="current-password" placeholder="Enter current password" required>
+                            <span class="field-error" id="staffCurPassError" role="alert"></span>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="staffNewPassword">New Password <span class="req">*</span></label>
+                            <input type="password" id="staffNewPassword" class="form-control" autocomplete="new-password" placeholder="Min 8 chars, letter and number" required>
+                            <span class="field-error" id="staffNewPassError" role="alert"></span>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="staffConfirmPassword">Confirm New Password <span class="req">*</span></label>
+                            <input type="password" id="staffConfirmPassword" class="form-control" autocomplete="new-password" placeholder="Repeat new password" required>
+                            <span class="field-error" id="staffConfirmPassError" role="alert"></span>
+                        </div>
+
+                        <div class="settings-security-notice">
+                            Changing your password immediately signs out all active sessions on every device. You will sign back in with your new password.
+                        </div>
+
+                        <div class="login-error" id="staffPasswordGlobalError" role="alert" hidden></div>
+
+                        <div class="settings-form-actions">
+                            <button type="submit" class="btn btn-primary" id="staffPasswordSubmitBtn">Update Password</button>
+                        </div>
+                    </form>
+                </section>
+            </div>
+        `;
+
+        const form = document.getElementById('staffChangePasswordForm');
+        const curInput = document.getElementById('staffCurrentPassword');
+        const newInput = document.getElementById('staffNewPassword');
+        const confInput = document.getElementById('staffConfirmPassword');
+        const submitBtn = document.getElementById('staffPasswordSubmitBtn');
+        const globalErr = document.getElementById('staffPasswordGlobalError');
+
+        const clearErrors = () => {
+            ['staffCurPassError', 'staffNewPassError', 'staffConfirmPassError'].forEach((id) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = '';
+            });
+            if (globalErr) {
+                globalErr.textContent = '';
+                globalErr.hidden = true;
+            }
+        };
+
+        if (form) {
+            form.addEventListener('submit', async (ev) => {
+                ev.preventDefault();
+                clearErrors();
+
+                const currentPassword = curInput.value;
+                const newPassword = newInput.value;
+                const confirmPassword = confInput.value;
+
+                if (!currentPassword) {
+                    document.getElementById('staffCurPassError').textContent = 'Please enter your current password.';
+                    curInput.focus();
+                    return;
+                }
+                if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
+                    document.getElementById('staffNewPassError').textContent = 'New password must be at least 8 characters and contain both a letter and a number.';
+                    newInput.focus();
+                    return;
+                }
+                if (newPassword === currentPassword) {
+                    document.getElementById('staffNewPassError').textContent = 'New password must be different from your current password.';
+                    newInput.focus();
+                    return;
+                }
+                if (confirmPassword !== newPassword) {
+                    document.getElementById('staffConfirmPassError').textContent = 'New password confirmation does not match.';
+                    confInput.focus();
+                    return;
+                }
+
+                if (api) api.setButtonLoading(submitBtn, true, 'Updating...');
+                try {
+                    const prevEmail = user.email;
+                    await auth.changePassword({
+                        current_password: currentPassword,
+                        new_password: newPassword,
+                        new_password_confirmation: confirmPassword
+                    });
+                    form.reset();
+                    showLoginScreen('Password changed successfully. Please sign in again with your new password.');
+                    if (dom.loginEmailInput && prevEmail) dom.loginEmailInput.value = prevEmail;
+                    if (dom.loginPasswordInput) dom.loginPasswordInput.focus();
+                    showToast('Password updated', 'Please sign in again using your new password.');
+                } catch (err) {
+                    if (api) {
+                        api.applyServerFieldErrors(err, {
+                            current_password: 'staffCurPassError',
+                            new_password: 'staffNewPassError',
+                            new_password_confirmation: 'staffConfirmPassError'
+                        });
+                    }
+                    const msg = api ? api.firstErrorMessage(err, 'Could not change password.') : 'Could not change password.';
+                    if (globalErr) {
+                        globalErr.textContent = msg;
+                        globalErr.hidden = false;
+                    }
+                    showToast('Password update failed', msg);
+                } finally {
+                    if (api) api.setButtonLoading(submitBtn, false);
+                }
+            });
+        }
     }
 
     function renderPlaceholderView(page) {
@@ -1236,15 +1423,19 @@
             const label = btn.getAttribute('data-qa-label');
             navigateTo(target);
             if (target === 'destinations' && window.DestinationsModule) {
-                window.DestinationsModule.openAddModal();
+                window.DestinationsModule.openCreateModal();
                 return;
             }
             if (target === 'packages' && window.TourPackagesModule) {
-                window.TourPackagesModule.openAddModal();
+                window.TourPackagesModule.openCreateModal();
                 return;
             }
             if (target === 'guides' && window.TourGuidesModule) {
-                window.TourGuidesModule.openAddModal();
+                window.TourGuidesModule.openCreateModal();
+                return;
+            }
+            if (target === 'schedules' && window.TourSchedulesModule) {
+                window.TourSchedulesModule.openCreateModal();
                 return;
             }
             if (target === 'bookings' && window.BookingsModule) {
@@ -1381,6 +1572,29 @@
         /* Avoid cascading API refresh loops */
     }
 
+    function syncGuideCounts(guideStats) {
+        if (!guideStats) return;
+
+        const navItem = data.navigation
+            .flatMap((g) => g.items)
+            .find((i) => i.id === 'guides');
+        if (navItem) {
+            navItem.badge = String(guideStats.total);
+            renderSidebar();
+        }
+
+        const guideStatCard = data.stats.find((s) => s.id === 'guides');
+        if (guideStatCard) {
+            guideStatCard.value = guideStats.active;
+            guideStatCard.formatted = guideStats.active.toLocaleString();
+            guideStatCard.trend = `${guideStats.available} available`;
+            guideStatCard.comparison = `of ${guideStats.total} total`;
+            renderStats();
+        }
+
+        /* Avoid cascading API refresh loops */
+    }
+
     function renderScheduleStrip(schedStats) {
         if (!dom.dashboardScheduleStrip || !schedStats) return;
         dom.dashboardScheduleStrip.innerHTML = `
@@ -1511,6 +1725,7 @@
     }
 
     function showLoginScreen(expiredMsg) {
+        if (window.GuidePortalModule) window.GuidePortalModule.reset();
         if (dom.appShell) dom.appShell.hidden = true;
         if (dom.loginScreen) dom.loginScreen.hidden = false;
         if (dom.loginErrorBox) {
@@ -1543,6 +1758,9 @@
         if (auth && (auth.hasPermission('manage_schedules', user) || auth.hasPermission('view_assigned_schedules', user)) && window.TourSchedulesModule) {
             window.TourSchedulesModule.refresh().catch(() => {});
         }
+        if (auth && user.role === 'Tour Guide' && window.GuidePortalModule) {
+            window.GuidePortalModule.refresh().catch(() => {});
+        }
         if (auth && auth.hasPermission('manage_bookings', user) && window.BookingsModule) {
             window.BookingsModule.refresh().catch(() => {});
         }
@@ -1561,7 +1779,50 @@
         navigateTo(target, Boolean(rawHash));
     }
 
+    let sessionReconciling = false;
+
+    async function reconcileSession() {
+        if (sessionReconciling || !window.AuthModule) return;
+        const prevUser = window.AuthModule.getCurrentUser();
+        sessionReconciling = true;
+        try {
+            const result = await window.AuthModule.bootstrap();
+            if (!result.ok || !result.user) {
+                if (prevUser && !result.networkError) {
+                    showLoginScreen('Your session ended or changed in another tab. Please sign in again.');
+                }
+                return;
+            }
+            const changed = !prevUser
+                || prevUser.id !== result.user.id
+                || prevUser.role !== result.user.role;
+            if (changed) {
+                const defaultView = window.AuthModule.getDefaultView(result.user);
+                if (window.location.hash && !window.AuthModule.canAccessView(window.location.hash.replace(/^#/, ''), result.user)) {
+                    window.location.hash = `#${defaultView}`;
+                }
+                enterAuthenticatedApp(result.user);
+                showToast('Session Updated', `Now signed in as ${result.user.fullName} (${result.user.role}).`);
+            } else if (result.user.role === 'Tour Guide' && window.GuidePortalModule) {
+                window.GuidePortalModule.refresh().catch(() => {});
+            }
+        } finally {
+            sessionReconciling = false;
+        }
+    }
+
     function bindAuthEvents() {
+        window.addEventListener('storage', (e) => {
+            if (e.key === 'g5-auth-sync') {
+                reconcileSession();
+            }
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                reconcileSession();
+            }
+        });
+
         if (dom.loginForm) {
             dom.loginForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
@@ -1681,6 +1942,12 @@
             window.ReportsModule.init({
                 showToast,
                 navigateToDashboard: () => navigateTo('dashboard')
+            });
+        }
+        if (window.GuidePortalModule) {
+            window.GuidePortalModule.init({
+                showToast,
+                navigateTo
             });
         }
         if (dom.dashboardScheduleStrip) {

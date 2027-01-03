@@ -28,7 +28,8 @@
         searchQuery: '',
         regionFilter: 'all',
         pendingCancelId: null,
-        pendingScheduleId: null
+        pendingScheduleId: null,
+        currentTicket: null
     };
 
     const esc = api.escapeHtml;
@@ -71,8 +72,13 @@
         resGlobalError: document.getElementById('resGlobalError'),
         resSubmitBtn: document.getElementById('resSubmitBtn'),
         confRef: document.getElementById('confRef'),
+        confContactsBox: document.getElementById('confContactsBox'),
         confDetails: document.getElementById('confDetails'),
         confViewLookupBtn: document.getElementById('confViewLookupBtn'),
+        ticketModal: document.getElementById('touristTicketModal'),
+        ticketContainer: document.getElementById('touristTicketContainer'),
+        ticketDownloadBtn: document.getElementById('tktDownloadBtn'),
+        ticketPrintBtn: document.getElementById('tktPrintBtn'),
         authModal: document.getElementById('touristAuthModal'),
         loginForm: document.getElementById('touristLoginForm'),
         registerForm: document.getElementById('touristRegisterForm'),
@@ -260,8 +266,11 @@
                                     <span>Total: ${esc(fmtMoney(b.total_amount))}</span>
                                     <span>Payment: ${esc(b.payment_status || 'Unpaid')}</span>
                                     ${hasBalance ? `<span>Balance: ${esc(fmtMoney(ps.outstanding_balance))}</span>` : ''}
+                                    ${b.has_ticket && b.ticket_number ? `<span>Ticket: <strong>${esc(b.ticket_number)}</strong></span>` : ''}
                                 </div>
+                                ${Array.isArray(b.payment_contacts) && b.payment_contacts.length ? renderPaymentContactsHtml(b.payment_contacts, 'Pay via Admin / Manager') : ''}
                                 <div class="tb-actions">
+                                    ${b.has_ticket ? `<button type="button" class="btn btn-gold btn-sm" data-download-ticket="${esc(b.id)}">Download Ticket</button><button type="button" class="btn btn-primary btn-sm" data-view-ticket="${esc(b.id)}">View Ticket</button>` : ''}
                                     <button type="button" class="btn btn-secondary btn-sm" data-view-booking="${esc(b.id)}">View Details</button>
                                     ${b.can_cancel ? `<button type="button" class="btn btn-danger btn-sm" data-cancel-booking="${esc(b.id)}">Cancel</button>` : ''}
                                 </div>
@@ -581,6 +590,8 @@
         document.getElementById('tProfName').value = t.full_name || '';
         document.getElementById('tProfEmail').value = t.email || '';
         document.getElementById('tProfPhone').value = t.phone || '';
+        const passUsername = document.getElementById('tPassUsername');
+        if (passUsername) passUsername.value = t.email || '';
         document.getElementById('tProfError').hidden = true;
         document.getElementById('tPassError').hidden = true;
         const isPw = tab === 'password';
@@ -684,8 +695,11 @@
                             <div><span>Return</span><strong>${fmtDate(b.schedule && b.schedule.return_date)}</strong></div>
                             <div><span>Participants</span><strong>${esc(b.participants)}</strong></div>
                             <div><span>Total (${esc(b.payment_status)})</span><strong>${fmtMoney(b.total_amount)}</strong></div>
+                            ${b.has_ticket && b.ticket_number ? `<div><span>Ticket Number</span><strong class="mono-inline">${esc(b.ticket_number)}</strong></div>` : ''}
                         </div>
+                        ${Array.isArray(b.payment_contacts) && b.payment_contacts.length ? renderPaymentContactsHtml(b.payment_contacts, 'Contact Admin or Manager to Pay') : ''}
                         <div class="tb-actions">
+                            ${b.has_ticket ? `<button type="button" class="btn btn-gold btn-sm" data-download-ticket="${esc(b.id)}">Download Ticket</button><button type="button" class="btn btn-primary btn-sm" data-view-ticket="${esc(b.id)}">View Ticket</button>` : ''}
                             <button type="button" class="btn btn-secondary btn-sm" data-view-booking="${esc(b.id)}">View Details</button>
                             ${b.can_cancel ? `<button type="button" class="btn btn-danger btn-sm" data-cancel-booking="${esc(b.id)}">Cancel</button>` : ''}
                         </div>
@@ -720,9 +734,12 @@
                     <div><span>Net Collected</span><strong>${fmtMoney(ps.net_collected)}</strong></div>
                     <div><span>Total Refunded</span><strong>${fmtMoney(ps.total_refunded)}</strong></div>
                     <div><span>Outstanding</span><strong>${fmtMoney(ps.outstanding_balance)}</strong></div>
+                    ${b.ticket_number && b.has_ticket ? `<div><span>Ticket Number</span><strong class="mono-inline">${esc(b.ticket_number)}</strong></div>` : ''}
                 </div>
+                ${Array.isArray(b.payment_contacts) && b.payment_contacts.length ? renderPaymentContactsHtml(b.payment_contacts, 'Contact Admin or Manager to Complete Payment') : ''}
                 ${b.notes ? `<p style="font-size:0.88rem;color:var(--text-muted);"><strong>Notes:</strong> ${esc(b.notes)}</p>` : ''}
                 <div class="modal-footer">
+                    ${b.has_ticket ? `<button type="button" class="btn btn-gold" data-download-ticket="${esc(b.id)}">Download Ticket</button><button type="button" class="btn btn-primary" data-view-ticket="${esc(b.id)}">View Ticket</button>` : ''}
                     ${b.can_cancel ? `<button type="button" class="btn btn-danger" data-cancel-booking="${esc(b.id)}">Cancel Booking</button>` : ''}
                     <button type="button" class="btn btn-secondary" data-close-modal="touristBookingDetailModal">Close</button>
                 </div>
@@ -731,6 +748,243 @@
         } catch (err) {
             showToast('Unavailable', api.firstErrorMessage(err, 'Could not load booking details.'));
         }
+    }
+
+    function fmtDateTime(iso) {
+        if (!iso) return '—';
+        const normalized = String(iso).replace(' ', 'T');
+        const d = new Date(normalized);
+        if (Number.isNaN(d.getTime())) return String(iso);
+        return new Intl.DateTimeFormat('en-US', {
+            month: 'short', day: 'numeric', year: 'numeric',
+            hour: '2-digit', minute: '2-digit'
+        }).format(d);
+    }
+
+    async function copyText(text, label) {
+        const val = String(text || '').trim();
+        if (!val) return;
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(val);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = val;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+            }
+            showToast('Copied', `${label || 'Code'} ${val} copied to clipboard.`);
+        } catch (err) {
+            showToast('Copy manually', val);
+        }
+    }
+
+    function renderBarcodeSvg(code) {
+        const seedStr = String(code || 'TICKET');
+        const bars = [];
+        let x = 0;
+        for (let i = 0; i < seedStr.length; i++) {
+            const c = seedStr.charCodeAt(i);
+            const w1 = (c % 3) + 1.5;
+            const g1 = ((c >> 2) % 2) + 1.5;
+            const w2 = ((c >> 3) % 2) + 1;
+            const g2 = ((c >> 4) % 2) + 1.5;
+            bars.push(`<rect x="${x.toFixed(1)}" y="0" width="${w1.toFixed(1)}" height="42" fill="currentColor"/>`);
+            x += w1 + g1;
+            bars.push(`<rect x="${x.toFixed(1)}" y="0" width="${w2.toFixed(1)}" height="42" fill="currentColor"/>`);
+            x += w2 + g2;
+        }
+        return `<svg class="ticket-barcode" viewBox="0 0 ${Math.max(120, Math.ceil(x))} 42" preserveAspectRatio="none" aria-hidden="true">${bars.join('')}</svg>`;
+    }
+
+    function renderPaymentContactsHtml(contacts, heading) {
+        if (!Array.isArray(contacts) || !contacts.length) return '';
+        return `
+            <div class="payment-contacts-box">
+                <span class="payment-contacts-title">${esc(heading || 'Contact Admin or Manager for Payment')}</span>
+                <div class="payment-contacts-grid">
+                    ${contacts.map((c) => {
+                        const telHref = 'tel:' + String(c.phone || '').replace(/[^+\d]/g, '');
+                        return `
+                            <div class="payment-contact-card">
+                                <span class="payment-contact-role">${esc(c.role || 'Staff')}</span>
+                                <span class="payment-contact-name">${esc(c.name || c.role || 'Office')}</span>
+                                <div class="payment-contact-phone-row">
+                                    <a class="payment-contact-phone" href="${esc(telHref)}">${esc(c.phone || '')}</a>
+                                    <button type="button" class="copy-code-btn" data-copy-phone="${esc(c.phone || '')}">Copy</button>
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            </div>
+        `;
+    }
+
+    function downloadTicketFile(ticket) {
+        if (!ticket || !ticket.ticket_number) return;
+        const innerHtml = renderTicketHtml(ticket);
+        const doc = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Tour Ticket ${esc(ticket.ticket_number)}</title>
+<style>
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: #faf8f3; color: #162420; margin: 0; padding: 32px 16px; }
+  .wrap { max-width: 780px; margin: 0 auto; }
+  .eticket-card { border: 1px solid #d3cbb9; border-radius: 18px; overflow: hidden; background: #ffffff; box-shadow: 0 12px 32px rgba(15,34,28,.1); }
+  .eticket-head { background: #123b31; color: #f6f3ec; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #c49a52; gap: 16px; }
+  .eticket-brand { display: flex; align-items: center; gap: 12px; }
+  .brand-mark { width: 32px; height: 32px; display: inline-flex; color: #e4c68c; }
+  .eticket-kicker { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: #e4c68c; }
+  .eticket-brand strong { font-size: 20px; }
+  .eticket-head-right { text-align: right; }
+  .eticket-badge { display: inline-block; padding: 4px 10px; border-radius: 999px; background: rgba(116,207,168,.2); border: 1px solid rgba(116,207,168,.45); color: #8ce0bc; font-size: 11px; font-weight: 700; }
+  .eticket-number { display: block; margin-top: 6px; font-family: monospace; font-size: 15px; color: #fff; }
+  .eticket-body { padding: 24px; }
+  .eticket-title-row { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+  .eticket-label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #788882; font-weight: 600; }
+  .eticket-title-row h3 { margin: 4px 0; font-size: 22px; }
+  .eticket-dests { margin: 0; font-size: 14px; color: #55655f; }
+  .eticket-pax { text-align: center; padding: 8px 16px; border-radius: 12px; background: #e7f0ec; border: 1px solid #e5dfd2; }
+  .eticket-pax strong { display: block; font-size: 22px; color: #123b31; }
+  .eticket-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 16px; }
+  .eticket-grid span { display: block; font-size: 11px; color: #788882; }
+  .eticket-grid strong { display: block; font-size: 14px; color: #162420; word-break: break-word; }
+  .mono-inline { font-family: monospace; }
+  .eticket-divider { margin: 18px 0 14px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #788882; font-weight: 700; border-bottom: 1px solid #e5dfd2; padding-bottom: 6px; }
+  .eticket-tear { margin-top: 20px; padding-top: 18px; border-top: 2px dashed #d3cbb9; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .ticket-barcode { width: 280px; height: 42px; display: block; color: #162420; }
+  .eticket-verify-code { display: block; margin-top: 4px; font-family: monospace; font-size: 11px; color: #55655f; }
+  .eticket-issued { text-align: right; font-size: 13px; }
+  .eticket-issued span { display: block; font-size: 11px; color: #788882; }
+  .print-tip { text-align: center; margin-top: 16px; font-size: 12px; color: #55655f; }
+  @media print { body { background: #fff; padding: 0; } .print-tip { display: none; } .eticket-card { box-shadow: none; } .eticket-head { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style>
+</head>
+<body><div class="wrap">${innerHtml}<p class="print-tip">Present this ticket (printed or on your phone) on your tour departure date.</p></div></body>
+</html>`;
+        const blob = new Blob([doc], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ticket-${String(ticket.ticket_number).replace(/[^A-Za-z0-9_-]/g, '')}.html`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Ticket downloaded', `Saved ${a.download}`);
+    }
+
+    async function downloadTicketByBookingId(bookingId) {
+        try {
+            const ticket = await bookingApi.getTicket(bookingId);
+            if (!ticket) throw new Error('Ticket not available yet.');
+            state.currentTicket = ticket;
+            downloadTicketFile(ticket);
+        } catch (err) {
+            showToast('Ticket unavailable', api.firstErrorMessage(err, 'Ticket will be ready after payment is confirmed.'));
+        }
+    }
+
+    function renderTicketHtml(ticket) {
+        const traveler = ticket.traveler || {};
+        const tour = ticket.tour || {};
+        const pay = ticket.payment || {};
+        const destText = Array.isArray(tour.destinations) && tour.destinations.length
+            ? tour.destinations.join(' · ')
+            : 'Ethiopia';
+        return `
+            <div class="eticket-card" id="printableTicket">
+                <div class="eticket-head">
+                    <div class="eticket-brand">
+                        <span class="brand-mark brand-mark-light" aria-hidden="true">
+                            <svg viewBox="0 0 28 28" fill="none">
+                                <circle cx="14" cy="14" r="10.5" stroke="currentColor" stroke-width="1.5"/>
+                                <path d="M14 5.5L16.8 11.2L22.5 14L16.8 16.8L14 22.5L11.2 16.8L5.5 14L11.2 11.2L14 5.5Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+                                <circle cx="14" cy="14" r="2" fill="currentColor"/>
+                            </svg>
+                        </span>
+                        <div>
+                            <span class="eticket-kicker">Group 5 Ethiopia Journeys</span>
+                            <strong>Official Tour E-Ticket</strong>
+                        </div>
+                    </div>
+                    <div class="eticket-head-right">
+                        <span class="eticket-badge">CONFIRMED &amp; PAID</span>
+                        <span class="eticket-number">${esc(ticket.ticket_number)}</span>
+                    </div>
+                </div>
+
+                <div class="eticket-body">
+                    <div class="eticket-title-row">
+                        <div>
+                            <span class="eticket-label">Tour Package</span>
+                            <h3>${esc(tour.package_name || 'Guided Tour')}</h3>
+                            <p class="eticket-dests">${esc(destText)}</p>
+                        </div>
+                        <div class="eticket-pax">
+                            <span class="eticket-label">Travelers</span>
+                            <strong>${esc(ticket.participants)}</strong>
+                        </div>
+                    </div>
+
+                    <div class="eticket-grid">
+                        <div><span>Departure</span><strong>${esc(fmtDate(tour.departure_date))}</strong></div>
+                        <div><span>Return</span><strong>${esc(fmtDate(tour.return_date))}</strong></div>
+                        <div><span>Duration</span><strong>${esc(tour.duration_days || '—')} Day${Number(tour.duration_days) === 1 ? '' : 's'}</strong></div>
+                        <div><span>Assigned Guide</span><strong>${esc(tour.guide_name || 'TBA')}</strong></div>
+                    </div>
+
+                    <div class="eticket-divider"><span>Traveler &amp; Payment Details</span></div>
+
+                    <div class="eticket-grid">
+                        <div><span>Traveler Name</span><strong>${esc(traveler.full_name || '—')}</strong></div>
+                        <div><span>Email</span><strong>${esc(traveler.email || '—')}</strong></div>
+                        <div><span>Phone</span><strong>${esc(traveler.phone || 'Not provided')}</strong></div>
+                        <div><span>Booking Ref</span><strong class="mono-inline">${esc(ticket.booking_id)}</strong></div>
+                        <div><span>Transaction Ref</span><strong class="mono-inline">${esc(pay.transaction_reference || '—')}</strong></div>
+                        <div><span>Method</span><strong>${esc(pay.payment_method || 'Confirmed')}</strong></div>
+                        <div><span>Amount Paid</span><strong>${esc(fmtMoney(pay.amount !== undefined ? pay.amount : ticket.total_amount))}</strong></div>
+                        <div><span>Confirmed At</span><strong>${esc(fmtDateTime(pay.paid_at || ticket.issued_at))}</strong></div>
+                    </div>
+
+                    <div class="eticket-tear">
+                        <div class="eticket-barcode-wrap">
+                            ${renderBarcodeSvg(ticket.ticket_number + ticket.verification_code)}
+                            <span class="eticket-verify-code">${esc(ticket.ticket_number)} &middot; VERIFY ${esc(ticket.verification_code)}</span>
+                        </div>
+                        <div class="eticket-issued">
+                            <span>Issued</span>
+                            <strong>${esc(fmtDateTime(ticket.issued_at))}</strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    async function openTicketModal(idOrTicket) {
+        let ticket = typeof idOrTicket === 'object' && idOrTicket !== null ? idOrTicket : null;
+        if (!ticket) {
+            dom.ticketContainer.innerHTML = renderLoading('Loading your e-ticket...');
+            openModal(dom.ticketModal);
+            try {
+                ticket = await bookingApi.getTicket(idOrTicket);
+            } catch (err) {
+                closeModal(dom.ticketModal);
+                showToast('Ticket unavailable', api.firstErrorMessage(err, 'Your ticket will be ready once Admin or Manager confirms payment.'));
+                return;
+            }
+        }
+        state.currentTicket = ticket;
+        closeModal(dom.detailModal);
+        dom.ticketContainer.innerHTML = renderTicketHtml(ticket);
+        openModal(dom.ticketModal);
     }
 
     function openCancelConfirm(id) {
@@ -815,9 +1069,15 @@
                     dom.confDetails.innerHTML = `
                         <p><strong>${esc(booking.package && booking.package.name || booking.schedule_id)}</strong></p>
                         <p>${fmtDate(booking.schedule && booking.schedule.departure_date)} – ${fmtDate(booking.schedule && booking.schedule.return_date)} &middot; ${booking.participants} traveler${booking.participants === 1 ? '' : 's'}</p>
-                        <p>Server-verified total: <strong>${fmtMoney(booking.total_amount)}</strong> (${esc(booking.booking_status)} / ${esc(booking.payment_status)})</p>
+                        <p>Amount due: <strong>${fmtMoney(booking.total_amount)}</strong> (${esc(booking.booking_status)} / ${esc(booking.payment_status)})</p>
                     `;
-                    showToast('Booking created', `Reference ${booking.id} saved.`);
+                    if (dom.confContactsBox) {
+                        dom.confContactsBox.innerHTML = renderPaymentContactsHtml(
+                            booking.payment_contacts || [],
+                            'Admin & Manager Contact Numbers (Manual Payment)'
+                        );
+                    }
+                    showToast('Booking submitted', `Reference ${booking.id} saved. Contact Admin or Manager to pay.`);
                     await Promise.all([loadPublicCatalog(), loadMyBookings()]);
                 } catch (err) {
                     api.applyServerFieldErrors(err, {
@@ -838,6 +1098,14 @@
                 closeModal(dom.reserveModal);
                 syncActiveNav('#/tour/bookings');
             });
+        }
+        if (dom.ticketDownloadBtn) {
+            dom.ticketDownloadBtn.addEventListener('click', () => {
+                if (state.currentTicket) downloadTicketFile(state.currentTicket);
+            });
+        }
+        if (dom.ticketPrintBtn) {
+            dom.ticketPrintBtn.addEventListener('click', () => window.print());
         }
 
         // Auth modal tabs & forms
@@ -1020,6 +1288,12 @@
                 if (dom.mobileMenuBtn) dom.mobileMenuBtn.setAttribute('aria-expanded', 'false');
                 return;
             }
+            const copyPhoneBtn = ev.target.closest('[data-copy-phone]');
+            if (copyPhoneBtn) { copyText(copyPhoneBtn.dataset.copyPhone, 'Phone number'); return; }
+            const downloadBtn = ev.target.closest('[data-download-ticket]');
+            if (downloadBtn) { downloadTicketByBookingId(downloadBtn.dataset.downloadTicket); return; }
+            const ticketBtn = ev.target.closest('[data-view-ticket]');
+            if (ticketBtn) { openTicketModal(ticketBtn.dataset.viewTicket); return; }
             const viewBtn = ev.target.closest('[data-view-booking]');
             if (viewBtn) { openBookingDetails(viewBtn.dataset.viewBooking); return; }
             const cancelBtn = ev.target.closest('[data-cancel-booking]');

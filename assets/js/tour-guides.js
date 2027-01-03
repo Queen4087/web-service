@@ -569,6 +569,7 @@
                                             <div class="row-actions">
                                                 <button type="button" class="icon-action-btn" data-guide-action="view" data-guide-id="${esc(rec.id)}" title="View">${iconSvg('eye')}</button>
                                                 ${canManage() ? `
+                                                    <button type="button" class="icon-action-btn" data-guide-action="assign" data-guide-id="${esc(rec.id)}" title="Assign Tour Package">${iconSvg('schedules')}</button>
                                                     <button type="button" class="icon-action-btn" data-guide-action="edit" data-guide-id="${esc(rec.id)}" title="Edit">${iconSvg('edit')}</button>
                                                     <button type="button" class="icon-action-btn danger" data-guide-action="delete" data-guide-id="${esc(rec.id)}" title="Delete">${iconSvg('trash')}</button>
                                                 ` : ''}
@@ -601,6 +602,7 @@
                                 <div class="dest-mgmt-actions">
                                     <button type="button" class="btn btn-secondary btn-sm" data-guide-action="view" data-guide-id="${esc(rec.id)}">View</button>
                                     ${canManage() ? `
+                                        <button type="button" class="btn btn-primary btn-sm" data-guide-action="assign" data-guide-id="${esc(rec.id)}">Assign Tour</button>
                                         <button type="button" class="btn btn-secondary btn-sm" data-guide-action="edit" data-guide-id="${esc(rec.id)}">Edit</button>
                                         <button type="button" class="btn btn-danger btn-sm" data-guide-action="delete" data-guide-id="${esc(rec.id)}">Delete</button>
                                     ` : ''}
@@ -685,6 +687,9 @@
             const action = btn.dataset.guideAction;
             const id = btn.dataset.guideId;
             if (action === 'create') openCreateModal();
+            else if (action === 'assign' && id && window.TourSchedulesModule) {
+                window.TourSchedulesModule.openCreateModal({ guideId: id });
+            }
             else if (action === 'view' && id) openDetailModal(id);
             else if (action === 'edit' && id) openEditModal(id);
             else if (action === 'delete' && id) openDeleteModal(id);

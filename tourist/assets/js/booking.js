@@ -38,10 +38,16 @@
         return res.data || {};
     }
 
+    async function getTicket(id) {
+        const res = await api.get(`/tourist/bookings/${encodeURIComponent(id)}/ticket`);
+        return res.data && res.data.ticket;
+    }
+
     window.TouristBookingApi = {
         createBooking,
         listBookings,
         getBooking,
-        cancelBooking
+        cancelBooking,
+        getTicket
     };
 })();

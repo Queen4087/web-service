@@ -93,6 +93,30 @@ final class AuthController
     }
 
     /**
+     * POST /api/v1/auth/change-password
+     * Protected by AuthMiddleware + CSRF; updates the signed-in staff user's
+     * own password and revokes all active sessions across devices.
+     */
+    public function changePassword(Request $request): Response
+    {
+        $user = $request->getUser();
+        if (!is_array($user) || !isset($user['id']) || !is_string($user['id']) || $user['id'] === '') {
+            return Response::error('Authentication required.', 401);
+        }
+
+        $result = $this->authService->changePassword($user['id'], $request->getBody());
+        if (!$result['ok']) {
+            $data = isset($result['errors']) ? ['errors' => $result['errors']] : null;
+            return Response::error($result['message'], $result['status'], $data);
+        }
+
+        return Response::success($result['message'], [
+            'password_changed' => true,
+            'sessions_revoked' => true,
+        ]);
+    }
+
+    /**
      * GET /api/v1/auth/me
      * Protected by AuthMiddleware; returns the sanitized server-verified user DTO.
      */
